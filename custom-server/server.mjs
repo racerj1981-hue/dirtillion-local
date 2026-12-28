@@ -4,6 +4,18 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  CLOTH_SLOTS,
+  ITEM_SCRAP_RARITY,
+  PACK_POOLS,
+  PACK_TIER_COUNT,
+  packCost,
+  packDiscount,
+  packLuck,
+  rollPackItem,
+  scrapValue,
+  tierFromLife,
+} from './game-data.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -21,7 +33,7 @@ const SPAWN_X = 500_000 * CHUNK;
 const SPAWN_Y = SURFACE_Y * CHUNK;
 const MAX_MESSAGE = 256 * 1024;
 const MAX_CHUNKS_PER_VIEW = 64;
-const REACH_CELLS = 150;
+const REACH_CELLS = 256;
 const MAX_HITS_PER_SECOND = 40;
 const MAX_CHAT = 200;
 const MAX_PROFILES = 5000;
@@ -101,95 +113,12 @@ function chunkBits(cx, cy) {
 }
 
 // ----- game data ------------------------------------------------------------
+// Pack pools, odds, costs, item slots, and scrap values come from game-data.mjs.
 
-const PACK_COSTS = [14, 50, 160, 430, 1100, 5500, 17000, 70000, 300000, 1500000, 6000000, 20000000, 78000000, 260000000, 1100000000, 3500000000];
-const LIFE_TIERS = [0, 280, 1000, 3100, 8500, 21000, 110000, 330000, 1400000, 5900000, 29000000, 120000000, 390000000, 1500000000, 6500000000, 25000000000];
-const PACK_MULT = { tool: 1, cloth: 1.5, pet: 2.5 };
-const PACK_POOLS = {
-  tool: [
-    ['t_spoon', 't_stick', 't_rock', 't_trowel', 't_woodpick', 't_shovel', 't_stonepick'],
-    ['t_boomerang', 't_drill', 't_voidspear', 't_dynamite', 't_gamablade', 't_claw', 't_moledrill', 't_prospick'],
-    ['t_skewer', 't_meteor', 't_goldsledge', 't_ghosticle', 't_starcannon', 't_comet', 't_plasmasaber', 't_mirrorpick', 't_wishstar'],
-    ['t_baguette', 't_scythe', 't_dragonblade', 't_frostgrave', 't_glitchpick', 't_lantern', 't_dragonbreath', 't_hellking'],
-  ],
-  cloth: [
-    ['c_paperhat', 'c_minercap', 'c_sneakers', 'c_workgloves', 'c_goggles', 'c_pocketportal', 'c_sock', 'c_petrock'],
-    ['c_goldgloves', 'c_goldvest', 'c_overalls', 'c_goldpan', 'c_tabi', 'c_shinobimask', 'c_glider', 'c_echo', 'c_petbell', 'c_dashers'],
-    ['c_knighthelm', 'c_petpack', 'c_riftscarf', 'c_goldboots', 'c_jetpack', 'c_halo', 'c_cometboots', 'c_nebulacloak'],
-    ['c_aurorawings', 'c_dragonclaws', 'c_dragonarmor', 'c_hourglass', 'c_phoenix', 'c_dragonwings', 'c_infinityboots', 'c_whitevow', 'c_paradoxhat', 'c_paradoxsuit'],
-  ],
-  pet: [
-    ['p_dustbunny', 'p_grub', 'p_mouse', 'p_snail', 'p_beetle', 'p_mole'],
-    ['p_badger', 'p_ferret', 'p_armadillo', 'p_hamster', 'p_fox', 'p_golem'],
-    ['p_dragon', 'p_sloth', 'p_angelbunny', 'p_holycow', 'p_mooncat', 'p_starwhale', 'p_nebulajelly', 'p_blackhole'],
-    ['p_astralstag', 'p_prismfox', 'p_fiona', 'p_timeturtle', 'p_wyrm', 'p_fractalfly', 'p_ouroboros', 'p_glitchcat', 'p_paradoxpenguin'],
-  ],
-};
-const CLOTH_SLOTS = {
-  c_aurorawings: 'back', c_cometboots: 'feet', c_dashers: 'feet', c_dragonarmor: 'body',
-  c_dragonclaws: 'hands', c_dragonwings: 'back', c_echo: 'face', c_glider: 'back',
-  c_goggles: 'face', c_goldboots: 'feet', c_goldgloves: 'hands', c_goldpan: 'back',
-  c_goldvest: 'body', c_halo: 'head', c_hourglass: 'neck', c_infinityboots: 'feet',
-  c_jetpack: 'back', c_knighthelm: 'head', c_minercap: 'head', c_nebulacloak: 'back',
-  c_overalls: 'body', c_paperhat: 'head', c_paradoxhat: 'head', c_paradoxsuit: 'body',
-  c_petbell: 'neck', c_petpack: 'back', c_petrock: 'neck', c_phoenix: 'feet',
-  c_pocketportal: 'neck', c_riftscarf: 'neck', c_shinobimask: 'face', c_sneakers: 'feet',
-  c_sock: 'feet', c_tabi: 'feet', c_whitevow: 'face', c_workgloves: 'hands',
-};
-// Item rarity from the game client. Scrap value and pack pools follow it.
-const ITEM_RARITY = {
-  c_aurorawings: 11, c_cometboots: 9, c_dashers: 5, c_dragonarmor: 12, c_dragonclaws: 11, c_dragonwings: 13,
-  c_echo: 4, c_glider: 5, c_goggles: 2, c_goldboots: 7, c_goldgloves: 3, c_goldpan: 4,
-  c_goldvest: 3, c_halo: 7, c_hourglass: 12, c_infinityboots: 13, c_jetpack: 7, c_knighthelm: 6,
-  c_minercap: 1, c_nebulacloak: 10, c_overalls: 3, c_paperhat: 0, c_paradoxhat: 14, c_paradoxsuit: 14,
-  c_petbell: 4, c_petpack: 6, c_petrock: 0, c_phoenix: 12, c_pocketportal: 2, c_riftscarf: 6,
-  c_shinobimask: 5, c_sneakers: 1, c_sock: 0, c_tabi: 4, c_whitevow: 12, c_workgloves: 1,
-  p_angelbunny: 7, p_armadillo: 4, p_astralstag: 11, p_badger: 3, p_beetle: 2, p_blackhole: 10,
-  p_dragon: 6, p_dustbunny: 0, p_ferret: 3, p_fiona: 12, p_fox: 5, p_fractalfly: 13,
-  p_glitchcat: 14, p_golem: 5, p_grub: 0, p_hamster: 4, p_holycow: 7, p_mole: 2,
-  p_mooncat: 9, p_mouse: 1, p_nebulajelly: 10, p_ouroboros: 13, p_paradoxpenguin: 14, p_prismfox: 11,
-  p_sloth: 6, p_snail: 1, p_starwhale: 9, p_timeturtle: 12, p_wyrm: 12,
-  t_baguette: 11, t_boomerang: 3, t_claw: 5, t_comet: 9, t_dragonblade: 12, t_dragonbreath: 14,
-  t_drill: 3, t_dynamite: 4, t_frostgrave: 13, t_gamablade: 4, t_ghosticle: 8, t_glitchpick: 13,
-  t_goldsledge: 7, t_hellking: 13, t_lantern: 14, t_meteor: 6, t_mirrorpick: 10, t_moledrill: 5,
-  t_plasmasaber: 10, t_prospick: 5, t_rock: 0, t_scythe: 11, t_shovel: 2, t_skewer: 6,
-  t_spoon: 0, t_starcannon: 8, t_stick: 0, t_stonepick: 2, t_trowel: 1, t_voidspear: 4,
-  t_wishstar: 10, t_woodpick: 1,
-};
-const SCRAP_BASE = [14, 50, 160, 430, 1100, 5500, 17000, 70000, 300000, 1500000, 6000000, 20000000, 78000000];
-const SCRAP_MULT = [0.25, 0.25, 0.25, 0.16, 0.16, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15];
-
-function scrapValue(id) {
-  const rarity = ITEM_RARITY[id];
-  if (rarity === undefined) return 0;
-  if (rarity >= 13) return 58_500_000 * 3 ** (rarity - 13);
-  return Math.max(1, Math.floor(SCRAP_BASE[rarity] * SCRAP_MULT[rarity]));
-}
+const PACK_TYPES = new Set(['tool', 'cloth', 'pet']);
+const MAX_ACTIVE_PETS = 24; // Same cap as the client.
 const NAME_A = ['Happy', 'Cheesy', 'Fuzzy', 'Zesty', 'Sunny', 'Lucky', 'Silly', 'Brave', 'Calm', 'Swift', 'Jolly', 'Bright'];
 const NAME_B = ['Crab', 'Beetle', 'Otter', 'Panda', 'Fox', 'Frog', 'Koala', 'Tiger', 'Wolf', 'Mole', 'Toad', 'Moth'];
-
-function roundCost(value) {
-  if (value < 100) return Math.round(value);
-  const step = 10 ** (Math.floor(Math.log10(value)) - 1);
-  return Math.round(value / step) * step;
-}
-
-function packCost(type, tier) {
-  return roundCost(PACK_COSTS[tier] * PACK_MULT[type]);
-}
-
-function tierFromLife(life) {
-  let tier = 0;
-  while (tier + 1 < LIFE_TIERS.length && life >= LIFE_TIERS[tier + 1]) tier++;
-  return tier;
-}
-
-function poolIndex(tier) {
-  if (tier <= 1) return 0;
-  if (tier <= 4) return 1;
-  if (tier <= 9) return 2;
-  return 3;
-}
 
 const profiles = new Map();
 const players = new Map();
@@ -266,19 +195,17 @@ function sendText(res, status, body, headers = {}) {
   res.end(payload);
 }
 
+const CORS_HEADERS = { 'access-control-allow-origin': '*' };
+
 function sendHttpJson(res, status, value) {
   const payload = Buffer.from(JSON.stringify(value));
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': payload.length,
     'cache-control': 'no-store',
-    ...headers(),
+    ...CORS_HEADERS,
   });
   res.end(payload);
-}
-
-function headers() {
-  return { 'access-control-allow-origin': '*' };
 }
 
 function resolvePublicFile(pathname) {
@@ -294,7 +221,7 @@ function resolvePublicFile(pathname) {
   return null;
 }
 
-const server = createServer(async (req, res) => {
+async function handleHttp(req, res) {
   let url;
   try {
     url = new URL(req.url || '/', 'http://localhost');
@@ -304,6 +231,10 @@ const server = createServer(async (req, res) => {
   }
 
   if (url.pathname === '/healthz') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendText(res, 405, 'Method not allowed', { allow: 'GET, HEAD' });
+      return;
+    }
     sendHttpJson(res, 200, { ok: true, name: 'dirtillion-community', players: onlineCount() });
     return;
   }
@@ -318,7 +249,7 @@ const server = createServer(async (req, res) => {
       'content-type': 'application/json; charset=utf-8',
       'content-length': payload.length,
       'cache-control': 'no-store',
-      ...headers(),
+      ...CORS_HEADERS,
     });
     res.end(req.method === 'HEAD' ? undefined : payload);
     return;
@@ -336,7 +267,7 @@ const server = createServer(async (req, res) => {
     });
     req.on('end', () => {
       if (!res.writableEnded) {
-        res.writeHead(204, headers());
+        res.writeHead(204, CORS_HEADERS);
         res.end();
       }
     });
@@ -388,6 +319,14 @@ const server = createServer(async (req, res) => {
     return;
   }
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
+}
+
+const server = createServer((req, res) => {
+  handleHttp(req, res).catch((error) => {
+    console.error('[http]', error.message);
+    if (!res.headersSent) sendText(res, 500, 'Server error');
+    else res.destroy();
+  });
 });
 
 // ----- WebSocket transport --------------------------------------------------
@@ -396,16 +335,17 @@ function acceptKey(key) {
   return createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
 }
 
-function rejectUpgrade(socket, status, statusText, message) {
+function rejectUpgrade(socket, status, statusText, message, extraHeaders = '') {
   socket.on('error', () => {});
   const payload = Buffer.from(message);
   socket.end(
-    `HTTP/1.1 ${status} ${statusText}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${payload.length}\r\n\r\n${payload}`,
+    `HTTP/1.1 ${status} ${statusText}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${payload.length}\r\n${extraHeaders}\r\n${payload}`,
+    () => socket.destroy(),
   );
 }
 
 function sendFrame(conn, opcode, payload) {
-  if (conn.closed || conn.socket.destroyed) return;
+  if (conn.closed || conn.closing || conn.socket.destroyed) return;
   const length = payload.length;
   let header;
   if (length < 126) {
@@ -446,13 +386,13 @@ function broadcast(value, except = null) {
   }
   const frame = Buffer.concat([header, payload]);
   for (const conn of players.values()) {
-    if (conn === except || conn.closed || conn.socket.destroyed) continue;
+    if (conn === except || conn.closed || conn.closing || conn.socket.destroyed) continue;
     conn.socket.write(frame);
   }
 }
 
 function closeSocket(conn, code = 1000, reason = '') {
-  if (conn.closed) return;
+  if (conn.closed || conn.closing) return;
   const text = Buffer.from(reason, 'utf8').subarray(0, 100);
   const payload = Buffer.alloc(2 + text.length);
   payload.writeUInt16BE(code, 0);
@@ -461,14 +401,19 @@ function closeSocket(conn, code = 1000, reason = '') {
     sendFrame(conn, 0x8, payload);
     conn.socket.end();
   } catch {}
+  conn.closing = true;
+  // Do not keep a half-closed connection forever if the client never closes TCP.
+  conn.closeTimer = setTimeout(() => cleanup(conn), 1000);
+  if (conn.closeTimer.unref) conn.closeTimer.unref();
 }
 
 function handleFrame(conn, fin, opcode, payload) {
   if (opcode === 0x8) {
-    if (!conn.closed) {
-      try { sendFrame(conn, 0x8, payload.subarray(0, 2)); } catch {}
-      conn.socket.end();
+    if (payload.length === 1) {
+      closeSocket(conn, 1002, 'Protocol error');
+      return;
     }
+    closeSocket(conn, payload.length >= 2 ? payload.readUInt16BE(0) : 1000);
     return;
   }
   if (opcode === 0x9) {
@@ -480,15 +425,27 @@ function handleFrame(conn, fin, opcode, payload) {
     return;
   }
   if (opcode === 0x1 || opcode === 0x2) {
+    if (conn.fragOpcode) {
+      closeSocket(conn, 1002, 'Protocol error');
+      return;
+    }
     conn.fragments = [];
     conn.fragOpcode = opcode;
     conn.fragSize = payload.length;
-    if (fin) deliver(conn, opcode, payload);
-    else conn.fragments.push(payload);
+    if (fin) {
+      conn.fragOpcode = 0;
+      conn.fragSize = 0;
+      deliver(conn, opcode, payload);
+    } else {
+      conn.fragments.push(payload);
+    }
     return;
   }
   if (opcode === 0x0) {
-    if (!conn.fragOpcode) return;
+    if (!conn.fragOpcode) {
+      closeSocket(conn, 1002, 'Protocol error');
+      return;
+    }
     conn.fragSize += payload.length;
     if (conn.fragSize > MAX_MESSAGE) {
       closeSocket(conn, 1009, 'Message too large');
@@ -509,7 +466,7 @@ function handleFrame(conn, fin, opcode, payload) {
 }
 
 function onSocketData(conn, chunk) {
-  if (conn.closed) return;
+  if (conn.closed || conn.closing) return;
   conn.buffer = conn.buffer.length ? Buffer.concat([conn.buffer, chunk]) : chunk;
   if (conn.buffer.length > MAX_MESSAGE + 16) {
     closeSocket(conn, 1009, 'Message too large');
@@ -520,6 +477,10 @@ function onSocketData(conn, chunk) {
     if (buf.length < 2) break;
     const b0 = buf[0];
     const b1 = buf[1];
+    if (b0 & 0x70) {
+      closeSocket(conn, 1002, 'Protocol error');
+      return;
+    }
     const fin = (b0 & 0x80) !== 0;
     const opcode = b0 & 0x0f;
     const masked = (b1 & 0x80) !== 0;
@@ -539,6 +500,10 @@ function onSocketData(conn, chunk) {
       length = Number(big);
       offset = 10;
     }
+    if (opcode >= 0x8 && (!fin || length > 125)) {
+      closeSocket(conn, 1002, 'Protocol error');
+      return;
+    }
     if (length > MAX_MESSAGE) {
       closeSocket(conn, 1009, 'Message too large');
       return;
@@ -556,7 +521,7 @@ function onSocketData(conn, chunk) {
     buf = buf.subarray(offset);
     conn.buffer = buf;
     handleFrame(conn, fin, opcode, payload);
-    if (conn.closed) return;
+    if (conn.closed || conn.closing) return;
   }
   conn.buffer = buf;
 }
@@ -663,6 +628,8 @@ function handleHello(conn, msg) {
   const token = typeof msg.token === 'string' ? msg.token : '';
   const profile = token ? profiles.get(token) : null;
   if (!profile) {
+    if (conn.goSent) return; // One guest token per connection; stops hello spam.
+    conn.goSent = true;
     const fresh = createProfile();
     profiles.set(fresh.token, fresh);
     if (profiles.size > MAX_PROFILES) pruneProfiles();
@@ -778,7 +745,7 @@ function inUseCount(profile, id) {
 }
 
 function canScrap(profile, id, count) {
-  if (typeof id !== 'string' || !Object.hasOwn(ITEM_RARITY, id)) return false;
+  if (typeof id !== 'string' || !Object.hasOwn(ITEM_SCRAP_RARITY, id)) return false;
   const owned = profile.items[id] || 0;
   if (!Number.isSafeInteger(count) || count < 1 || count > owned) return false;
   return owned - count >= inUseCount(profile, id);
@@ -798,7 +765,7 @@ function handleScrap(conn, msg) {
   if (!conn.ready) return;
   const profile = conn.profile;
   const id = msg.id;
-  const count = msg.n === undefined ? 1 : Math.trunc(Number(msg.n));
+  const count = msg.n === undefined ? 1 : Number(msg.n);
   if (!canScrap(profile, id, count)) {
     sendJson(conn, { t: 'err', m: 'That item cannot be scrapped now.' });
     return;
@@ -818,7 +785,7 @@ function handleScraps(conn, msg) {
   const plan = [];
   let dirt = 0;
   for (const id of ids) {
-    const count = Math.trunc(Number(list[id]));
+    const count = Number(list[id]);
     if (!canScrap(profile, id, count)) {
       sendJson(conn, { t: 'err', m: 'That item cannot be scrapped now.' });
       return;
@@ -834,12 +801,12 @@ function handleScraps(conn, msg) {
 function handleBuy(conn, msg) {
   if (!conn.ready) return;
   const type = msg.c;
-  if (!Object.hasOwn(PACK_POOLS, type)) return;
-  const tier = Math.trunc(Number(msg.k));
-  if (!Number.isFinite(tier) || tier < 0 || tier >= PACK_COSTS.length) return;
+  if (typeof type !== 'string' || !PACK_TYPES.has(type) || !Object.hasOwn(PACK_POOLS, type)) return;
+  const tier = Number(msg.k);
+  if (!Number.isSafeInteger(tier) || tier < 0 || tier >= PACK_TIER_COUNT) return;
   const profile = conn.profile;
   if (tier > tierFromLife(profile.life)) return;
-  const cost = packCost(type, tier);
+  const cost = packCost(type, tier, packDiscount(profile.worn));
   let scrapId = null;
   let scrapCredit = 0;
   if (msg.scrap !== undefined && msg.scrap !== null && msg.scrap !== '') {
@@ -854,17 +821,19 @@ function handleBuy(conn, msg) {
     sendJson(conn, { t: 'err', m: 'You need more dirt.' });
     return;
   }
+  const item = rollPackItem(type, tier, packLuck(profile.worn, profile.active));
+  if (!item) return;
   if (scrapId) removeItems(profile, scrapId, 1);
   profile.dirt += scrapCredit - cost;
-  const pools = PACK_POOLS[type][poolIndex(tier)];
-  const item = pools[randomInt(pools.length)];
   const isNew = !(profile.items[item] > 0);
   profile.items[item] = (profile.items[item] || 0) + 1;
   profile.opened += 1;
+  // Send the authoritative inventory before the pack result, so the pack
+  // screen shows counts after the scrap item is gone.
+  if (scrapId) sendMe(conn, { dirt: profile.dirt, items: profile.items });
   sendJson(conn, {
     t: 'got', c: type, k: tier, id: item, d: profile.dirt, isNew, sc: 0,
   });
-  if (scrapId) sendMe(conn, { dirt: profile.dirt, items: profile.items });
 }
 
 function handleEquip(conn, msg) {
@@ -891,7 +860,8 @@ function handleEquip(conn, msg) {
     if (worn[slot] === id) delete worn[slot];
     else worn[slot] = id;
     profile.worn = worn;
-    sendJson(conn, { t: 'me', me: { worn } });
+    // Include tool so the client clears its equip lock and can dig right away.
+    sendJson(conn, { t: 'me', me: { tool: profile.tool, worn } });
     broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
   }
 }
@@ -900,7 +870,7 @@ function handlePets(conn, msg) {
   if (!conn.ready) return;
   const profile = conn.profile;
   const list = Array.isArray(msg.a)
-    ? msg.a.filter((id, index, arr) => typeof id === 'string' && id.startsWith('p_') && profile.items[id] > 0 && arr.indexOf(id) === index).slice(0, 3)
+    ? msg.a.filter((id, index, arr) => typeof id === 'string' && id.startsWith('p_') && profile.items[id] > 0 && arr.indexOf(id) === index).slice(0, MAX_ACTIVE_PETS)
     : [];
   profile.active = list;
   sendJson(conn, { t: 'me', me: { active: list } });
@@ -953,12 +923,13 @@ function cleanup(conn) {
   conn.closed = true;
   conn.ready = false;
   clearInterval(conn.timer);
+  clearTimeout(conn.closeTimer);
   sockets.delete(conn);
-  if (conn.profile) {
+  // A replaced connection must not overwrite the new connection's position
+  // or announce that the player left.
+  if (conn.id && players.get(conn.id) === conn) {
     conn.profile.x = conn.x;
     conn.profile.y = conn.y;
-  }
-  if (conn.id && players.get(conn.id) === conn) {
     players.delete(conn.id);
     console.log(`${conn.name} left (${onlineCount()} online)`);
     broadcast({ t: 'pl', i: [conn.id] });
@@ -972,7 +943,10 @@ function setupConnection(socket, url) {
     socket,
     ready: false,
     closed: false,
+    closing: false,
+    goSent: false,
     alive: true,
+    closeTimer: null,
     buffer: Buffer.alloc(0),
     fragments: [],
     fragOpcode: 0,
@@ -997,7 +971,7 @@ function setupConnection(socket, url) {
   socket.on('close', () => cleanup(conn));
   socket.on('error', () => cleanup(conn));
   conn.timer = setInterval(() => {
-    if (conn.closed) return;
+    if (conn.closed || conn.closing) return;
     if (!conn.alive) {
       cleanup(conn);
       return;
@@ -1009,6 +983,18 @@ function setupConnection(socket, url) {
 }
 
 server.on('upgrade', (req, socket, head) => {
+  if (req.method !== 'GET') {
+    rejectUpgrade(socket, 405, 'Method Not Allowed', 'Method not allowed');
+    return;
+  }
+  if (String(req.headers.upgrade || '').toLowerCase() !== 'websocket') {
+    rejectUpgrade(socket, 400, 'Bad Request', 'WebSocket upgrade required');
+    return;
+  }
+  if (String(req.headers['sec-websocket-version'] || '') !== '13') {
+    rejectUpgrade(socket, 426, 'Upgrade Required', 'WebSocket version 13 required', 'Sec-WebSocket-Version: 13\r\n');
+    return;
+  }
   let url;
   try {
     url = new URL(req.url || '/ws', 'http://localhost');

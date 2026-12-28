@@ -11,7 +11,7 @@ A local copy of the publicly served browser files from <https://dirtillion.com/>
 - 257 country and region flags in `flags/`
 - `mirror-manifest.json` — source URL, size, and SHA-256 for every mirrored site file
 - `serve.mjs`, `servers.json`, and `local/` — local additions for running the copy and choosing a server
-- `custom-server/server.mjs` — a standalone community game server with no dependencies
+- `custom-server/server.mjs` and `custom-server/game-data.mjs` — a standalone community game server with no dependencies, and its pack, item, and price data from the game client
 - `render.yaml` — Render Blueprint for putting the community server online
 
 Query strings are omitted from local file names. All mirrored site files are otherwise unchanged. `serve.mjs` adds two local scripts to the game HTML when it serves the page; the saved `index.html` file is not changed.
@@ -50,15 +50,17 @@ What it does:
 - Shared terrain and digging for all connected players
 - Player movement, names, and global chat
 - Guest profiles that stay while the server runs
-- Tools, clothes, and pets from packs (buy and equip)
+- All 211 standard tools, clothes, and pets in packs. Pack odds match the game, including luck from worn clothes and active lucky pets. Pack prices match the game, including clothing discounts.
+- Tools and clothes can be equipped and unequipped. Pets can be selected in the inventory.
 - Scrapping: scrap spare items for dirt, or use one spare item to help pay for a pack
 - Online player count
 
 What it does not do:
 
 - No accounts, friends, guilds, trading, voice chat, leaderboards, events, layouts, pet summoning, or replays
-- No tool levels, tool special powers, or auto-scrap. Each hit breaks one block.
-- Pets can be stored and selected in the inventory, but they do not appear or dig in the world.
+- No tool levels, tool special powers, auto-scrap, or set bonuses. Each hit breaks one block and gives 1 dirt.
+- Extra dirt yield, multi-block hits, crit, echo, set bonuses, pet digging, and pet bag size are not applied by the server.
+- Pets can be selected in the inventory. Active pets add their luck to pack odds, but they do not appear or dig in the world.
 - Chat is Global only. Messages typed in the Guild and Friends tabs are ignored.
 - All data (world, names, items, tokens) is in memory. It resets when the server stops, sleeps, or deploys again. It can reset if the server process restarts.
 - No chat moderation
@@ -104,7 +106,7 @@ Replace `https://dirtillion-racerj.onrender.com` with your real Render URL. Each
 Render free plan notes:
 
 - A free web service sleeps after 15 minutes with no HTTP requests or WebSocket messages. The next visitor waits about one minute while it starts. Render shows a loading page during this time.
-- The game sends a WebSocket message every 15 seconds while a player has it open. Render counts these messages as traffic, so the server stays awake while at least one player has the game open. It sleeps about 15 minutes after the last player leaves.
+- The game sends a WebSocket message every 15 seconds while a player has it open in a visible browser tab. Render counts these messages as traffic, so the server stays awake while at least one player has the game open. It sleeps about 15 minutes after the last player leaves.
 - Free services share 750 instance hours each month in a Render workspace. A free service that stays awake all month uses most of these hours. Render can also restart free services at any time. For guaranteed always-on hosting, change `plan: free` in `render.yaml` to `plan: starter` (about $7 per month).
 - Sleeping, restarts, and deploys clear the in-memory world and guest profiles.
 

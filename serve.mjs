@@ -33,6 +33,32 @@ const MIME = {
   '.mp3': 'audio/mpeg',
 };
 
+// Only public site files and the local selector assets are served.
+// This keeps .git, servers.json, custom-server, and other project files private.
+const LOCAL_FILES = new Set([
+  '/about/index.html',
+  '/local/boot.js',
+  '/local/ui.js',
+  '/local/servers.html',
+  '/style.css',
+  '/main.js',
+  '/spritework.js',
+  '/voice.js',
+  '/manifest.webmanifest',
+  '/robots.txt',
+]);
+
+function resolveLocalFile(pathname) {
+  if (LOCAL_FILES.has(pathname)) return path.join(ROOT, pathname.slice(1));
+  if (pathname.startsWith('/assets/') || pathname.startsWith('/flags/')) {
+    const baseName = pathname.startsWith('/assets/') ? 'assets' : 'flags';
+    const base = path.resolve(ROOT, baseName);
+    const file = path.resolve(ROOT, `.${pathname}`);
+    return file.startsWith(base + path.sep) ? file : null;
+  }
+  return null;
+}
+
 const REQUEST_HEADERS_TO_STRIP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade', 'cookie',
@@ -62,6 +88,9 @@ function normalizeServer(entry, index) {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`servers[${index}].url must start with http:// or https://.`);
+  }
+  if (!parsed.hostname) {
+    throw new Error(`servers[${index}].url must include a host name.`);
   }
   if (parsed.username || parsed.password) {
     throw new Error(`servers[${index}].url must not include a username or password.`);
@@ -278,7 +307,17 @@ function proxyHttp(req, res, server, url) {
 }
 
 function proxyWebSocket(req, clientSocket, head) {
-  const url = new URL(req.url || '/ws', 'http://localhost');
+  if (req.method !== 'GET') {
+    rejectWebSocket(clientSocket, 405, 'Method Not Allowed', 'Method not allowed');
+    return;
+  }
+  let url;
+  try {
+    url = new URL(req.url || '/ws', 'http://localhost');
+  } catch {
+    rejectWebSocket(clientSocket, 400, 'Bad Request', 'Bad request');
+    return;
+  }
   if (url.pathname !== '/ws' && !url.pathname.startsWith('/ws/')) {
     rejectWebSocket(clientSocket, 404, 'Not Found', 'Not found');
     return;
@@ -418,7 +457,7 @@ function proxyWebSocket(req, clientSocket, head) {
   upstream.on('data', onUpstreamData);
 }
 
-const server = createHttpServer(async (req, res) => {
+async function handleHttp(req, res) {
   let url;
   try {
     url = new URL(req.url, `http://${req.headers.host || `${HOST}:${PORT}`}`);
@@ -488,9 +527,9 @@ const server = createHttpServer(async (req, res) => {
     return;
   }
 
-  const filePath = path.resolve(ROOT, `.${pathname}`);
-  if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
-    sendText(res, 403, 'Forbidden');
+  const filePath = resolveLocalFile(pathname);
+  if (!filePath) {
+    sendText(res, 404, 'Not found');
     return;
   }
 
@@ -510,16 +549,31 @@ const server = createHttpServer(async (req, res) => {
     'content-type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
     'content-length': info.size,
     'cache-control': 'no-cache',
+    'x-content-type-options': 'nosniff',
   });
   if (req.method === 'HEAD') {
     res.end();
     return;
   }
   createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
+}
+
+const server = createHttpServer((req, res) => {
+  handleHttp(req, res).catch((error) => {
+    console.error('[http]', error.message);
+    if (!res.headersSent) sendText(res, 500, 'Server error');
+    else res.destroy();
+  });
 });
 
 server.on('upgrade', (req, socket, head) => {
-  proxyWebSocket(req, socket, head);
+  socket.on('error', () => {});
+  try {
+    proxyWebSocket(req, socket, head);
+  } catch (error) {
+    console.error('[ws] upgrade error:', error.message);
+    rejectWebSocket(socket, 500, 'Internal Server Error', 'Internal server error');
+  }
 });
 
 server.on('error', (error) => {
