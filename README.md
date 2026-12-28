@@ -1,6 +1,6 @@
 # Dirtillion website source mirror
 
-A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-28. Local files also add a server selector and a proxy for custom servers.
+A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-28. Local files also add a server selector, a proxy for custom servers, and a small community server that you can put online for everyone.
 
 ## What is here
 
@@ -11,12 +11,14 @@ A local copy of the publicly served browser files from <https://dirtillion.com/>
 - 257 country and region flags in `flags/`
 - `mirror-manifest.json` — source URL, size, and SHA-256 for every mirrored site file
 - `serve.mjs`, `servers.json`, and `local/` — local additions for running the copy and choosing a server
+- `custom-server/server.mjs` — a standalone community game server with no dependencies
+- `render.yaml` — Render Blueprint for putting the community server online
 
 Query strings are omitted from local file names. All mirrored site files are otherwise unchanged. `serve.mjs` adds two local scripts to the game HTML when it serves the page; the saved `index.html` file is not changed.
 
 ## What is not here
 
-This is the public client only. The original TypeScript source, source maps, server code, accounts, chat, voice service, multiplayer server, payments, and replay data are not published by the site and are not in this copy. The three JavaScript files are the site's minified bundles, not unminified source.
+The original TypeScript source, source maps, official server code, accounts, chat history, voice service, payments, and replay data are not published by the site and are not in this copy. The three JavaScript files are the site's minified bundles, not unminified source. The community server in `custom-server/` is a separate, simple server built from the public game protocol. It is not the official Dirtillion server.
 
 The game, art, and audio belong to their respective authors. Sound credits are in `assets/sfx/LICENSES.md`.
 
@@ -38,6 +40,71 @@ Open <http://127.0.0.1:8080/>. Set `DIRTILLION_PORT` to use another port, for ex
 - `/replay/*`
 
 The default server is `https://dirtillion.com`. The game needs internet access to reach that server. If the selected server is down or the computer is offline, the game stays on its loading screen. The loading screen has a **Change server** button for choosing another server.
+
+## Community server (play with everyone)
+
+`custom-server/server.mjs` is a small standalone server. It serves the game files and one shared world, so any player can open its URL in a browser and play. It needs Node.js 18 or later, or Bun. It has no npm dependencies.
+
+What it does:
+
+- Shared terrain and digging for all connected players
+- Player movement, names, and global chat
+- Guest profiles that stay while the server runs
+- Tools, clothes, and pets from packs (buy and equip)
+- Online player count
+
+What it does not do:
+
+- No accounts, friends, guilds, trading, voice chat, leaderboards, events, or replays
+- Each hit breaks one block, and tool special powers do not apply
+- Pets can be equipped, but they do not dig
+- All data (world, names, items, tokens) is in memory. It resets when the server stops, sleeps, or deploys again. It can reset if the server process restarts.
+- No chat moderation
+
+### Test it on your computer
+
+```sh
+bun custom-server/server.mjs
+```
+
+Open <http://127.0.0.1:9000/>. The community server reads `PORT` (default `9000`) and `HOST` (default `0.0.0.0`). Health check: <http://127.0.0.1:9000/healthz>. With Node.js, run `node custom-server/server.mjs` instead.
+
+### Put it online with Render (free plan)
+
+1. In [Render](https://dashboard.render.com), sign in with GitHub. Allow Render to read the private repo `racerj1981-hue/dirtillion-local` (install the Render GitHub App for this repo).
+2. Click **New > Blueprint**, connect the repo `racerj1981-hue/dirtillion-local`, and use branch `main` and the default Blueprint path (`render.yaml`). Or use this shortcut: [Deploy to Render](https://render.com/deploy?repo=https://github.com/racerj1981-hue/dirtillion-local).
+3. Check the service on the review page, then click **Deploy Blueprint**. Render runs `node custom-server/server.mjs` and checks `/healthz`.
+4. When the deploy finishes, copy the service URL, for example `https://dirtillion-racerj.onrender.com`. Open it to test. If Render says the name is taken, change `name:` in `render.yaml` to another name, push, and deploy again.
+5. Share the URL. Everyone can open it in a browser and play together. No local copy is needed.
+
+To make your local copy use this server by default, add it to `servers.json`, restart `serve.mjs`, and open <http://127.0.0.1:8080/servers>:
+
+```json
+{
+  "default": "community",
+  "servers": [
+    {
+      "id": "official",
+      "name": "Official Dirtillion",
+      "url": "https://dirtillion.com"
+    },
+    {
+      "id": "community",
+      "name": "Community Server",
+      "url": "https://dirtillion-racerj.onrender.com"
+    }
+  ]
+}
+```
+
+Replace `https://dirtillion-racerj.onrender.com` with your real Render URL. Each push to `main` deploys again.
+
+Render free plan notes:
+
+- A free web service sleeps after 15 minutes with no HTTP requests or WebSocket messages. The next visitor waits about one minute while it starts. Render shows a loading page during this time.
+- The game sends a WebSocket message every 15 seconds while a player has it open. Render counts these messages as traffic, so the server stays awake while at least one player has the game open. It sleeps about 15 minutes after the last player leaves.
+- Free services share 750 instance hours each month in a Render workspace. A free service that stays awake all month uses most of these hours. Render can also restart free services at any time. For guaranteed always-on hosting, change `plan: free` in `render.yaml` to `plan: starter` (about $7 per month).
+- Sleeping, restarts, and deploys clear the in-memory world and guest profiles.
 
 ## Custom servers
 
@@ -74,7 +141,7 @@ Server rules:
 - `name`: 1-60 characters, shown in the picker.
 - `url`: an `http://` or `https://` address. Do not add a query string or hash. A path prefix, such as `https://example.com/dirtillion`, is allowed.
 - `default`: the id of the server used before a choice is saved. It must exist in `servers`.
-- A custom server must speak Dirtillion's server protocol: WebSocket `/ws` and `/ws/<region>`, plus `/room`, `/api/*` and `/replay/*`. The server software is not included.
+- A custom server must speak Dirtillion's server protocol: WebSocket `/ws` and `/ws/<region>`, plus `/room`, `/api/*` and `/replay/*`. `custom-server/server.mjs` does this.
 - For `https://` servers, the TLS certificate must be trusted by Bun. Plain `http://` works for local servers.
 
 Login tokens are stored separately for each server id. A game page keeps using the server that loaded it, even if another tab changes the selection. A custom server cannot read the token from another server. The token name in the client stays `dt.token`.
