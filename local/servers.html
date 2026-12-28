@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#151a33">
+<title>Dirtillion: choose a server</title>
+<link rel="icon" href="/assets/icon.png">
+<style>
+  @font-face { font-family: 'GameFont'; src: url('/assets/fonts/Jersey15.ttf') format('truetype'); font-display: swap; }
+  :root {
+    --ink: #0a0d1c; --txt: #eef2ff; --txt2: #9aa6d6; --txt3: #7a86b8;
+    --gold: #ffcc4d; --gold-d: #a8680c; --green: #4fd07a;
+  }
+  * { box-sizing: border-box; }
+  html { min-height: 100%; background: #060714; color: var(--txt); font-family: 'GameFont', system-ui, sans-serif; font-size: 20px; line-height: 1.3; }
+  body {
+    margin: 0; min-height: 100vh; padding: 34px 20px 60px;
+    background:
+      radial-gradient(circle at 50% -80px, rgba(57, 68, 126, .55), transparent 540px),
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .018) 0 2px, transparent 2px 32px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, .018) 0 2px, transparent 2px 32px),
+      #060714;
+  }
+  main { width: min(980px, 100%); margin: 0 auto; }
+  .hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+  .eyebrow { margin: 0 0 6px; color: var(--gold); font-size: 16px; letter-spacing: 2px; }
+  h1 { margin: 0 0 8px; color: var(--gold); font-size: clamp(40px, 7vw, 60px); font-weight: normal; line-height: .95; letter-spacing: 1px; text-shadow: 0 4px 0 #2a1a10; }
+  .lead { margin: 0; max-width: 640px; color: var(--txt2); font-size: 21px; }
+  .btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; border: 0;
+    padding: 9px 18px 12px; color: var(--txt); font: inherit; font-size: 19px; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer;
+    background: linear-gradient(#5664a8 0 2px, #39447e 2px 50%, #2e376a 50% calc(100% - 3px), #1a2048 calc(100% - 3px));
+    clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+    box-shadow: inset 0 0 0 2px var(--ink); filter: drop-shadow(0 4px 0 rgba(4, 6, 16, .45));
+  }
+  .btn:hover { filter: brightness(1.12) drop-shadow(0 4px 0 rgba(4, 6, 16, .45)); }
+  .btn:active { transform: translateY(2px); }
+  .btn.gold {
+    --txt: #3a2400;
+    background: linear-gradient(#fff0b0 0 2px, #ffcc4d 2px 50%, #f2b632 50% calc(100% - 3px), #a8680c calc(100% - 3px));
+  }
+  .status {
+    margin: 0 0 18px; padding: 10px 14px 12px; color: var(--txt2); font-size: 19px;
+    background: #10142e; border-left: 4px solid var(--gold); box-shadow: 0 0 0 2px var(--ink);
+  }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .card {
+    display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 18px 20px;
+    background: linear-gradient(#262e5c 0 2px, #1b2146 2px 58%, #141935 58%);
+    border: 2px solid #3b4683; box-shadow: 0 0 0 3px var(--ink), 0 7px 0 3px rgba(4, 6, 16, .4);
+  }
+  .card.active { border-color: var(--gold); box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px #7b4f0c, 0 9px 0 5px rgba(4, 6, 16, .4); }
+  .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .card h2 { margin: 0; color: #fff; font-size: 28px; font-weight: normal; line-height: 1.05; overflow-wrap: anywhere; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { display: inline-block; padding: 3px 8px 4px; font-size: 14px; letter-spacing: 1px; line-height: 1; color: var(--txt); background: #27305f; box-shadow: inset 0 0 0 2px #11163a; }
+  .tag.active { color: #3a2400; background: var(--gold); box-shadow: inset 0 0 0 2px #7b4f0c; }
+  .tag.official { color: #3a2400; background: #ffcc4d; box-shadow: inset 0 0 0 2px #7b4f0c; }
+  .tag.custom { color: #0d3a1c; background: var(--green); box-shadow: inset 0 0 0 2px #1e7a3c; }
+  .tag.default { color: #dbe5ff; background: #39447e; box-shadow: inset 0 0 0 2px #101538; }
+  .server-url { display: block; padding: 8px 10px; color: #b7c6ea; font: 15px/1.35 ui-monospace, Consolas, 'Courier New', monospace; background: var(--ink); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  .server-note { margin: 0; color: var(--txt2); font-size: 18px; }
+  .card form { margin: auto 0 0; padding-top: 4px; }
+  .card .btn { width: 100%; }
+  .help { margin-top: 28px; padding: 20px 22px 22px; background: #10142e; border: 2px solid #2d3768; box-shadow: 0 0 0 3px var(--ink); }
+  .help h2 { margin: 0 0 8px; color: var(--gold); font-size: 30px; font-weight: normal; }
+  .help p { margin: 8px 0; color: var(--txt2); font-size: 19px; }
+  .help code { padding: 1px 5px 2px; color: #ffe9a8; font: 16px ui-monospace, Consolas, 'Courier New', monospace; background: #080b1c; user-select: text; -webkit-user-select: text; }
+  .help pre { margin: 12px 0; padding: 12px 14px; overflow-x: auto; background: #080b1c; border-left: 3px solid #3b4683; }
+  .help pre code { padding: 0; color: #b7c6ea; font-size: 14px; line-height: 1.5; white-space: pre; }
+  .help a { color: var(--gold); }
+  @media (max-width: 700px) {
+    body { padding: 24px 14px 44px; }
+    .hero { flex-direction: column; gap: 16px; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .lead { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div>
+      <p class="eyebrow">DIRTILLION LOCAL COPY</p>
+      <h1>Choose a server</h1>
+      <p class="lead">Pick the official world or a custom server from <code>servers.json</code>. The server changes the game world for this local copy.</p>
+    </div>
+    <a class="btn" href="/">Back to game</a>
+  </header>
+
+  <div id="status" class="status" role="status">Loading servers…</div>
+  <section id="servers" class="grid" aria-live="polite"></section>
+
+  <section class="help">
+    <h2>Add a custom server</h2>
+    <p>Edit <code>servers.json</code> next to <code>serve.mjs</code>. Add an entry, restart the local server, then reload this page.</p>
+    <pre><code>{
+  "default": "official",
+  "servers": [
+    { "id": "official", "name": "Official Dirtillion", "url": "https://dirtillion.com" },
+    { "id": "my-server", "name": "My Server", "url": "http://127.0.0.1:9000" }
+  ]
+}</code></pre>
+    <p>Use <code>http://</code> or <code>https://</code>. A path prefix such as <code>https://example.com/dirtillion</code> also works. The server must speak Dirtillion's server protocol: WebSocket <code>/ws</code> and <code>/ws/&lt;region&gt;</code>, plus <code>/room</code>, <code>/api/*</code>, and <code>/replay/*</code>.</p>
+    <p>Each server has its own saved login token. The server software is not included in this local copy.</p>
+  </section>
+</main>
+<script>
+(async () => {
+  const grid = document.getElementById('servers');
+  const status = document.getElementById('status');
+
+  function tag(text, kind) {
+    const node = document.createElement('span');
+    node.className = 'tag ' + kind;
+    node.textContent = text;
+    return node;
+  }
+
+  function makeCard(server) {
+    const card = document.createElement('article');
+    card.className = 'card' + (server.active ? ' active' : '');
+
+    const head = document.createElement('div');
+    head.className = 'card-head';
+    const title = document.createElement('h2');
+    title.textContent = server.name;
+    head.appendChild(title);
+
+    const tags = document.createElement('div');
+    tags.className = 'tags';
+    if (server.active) tags.appendChild(tag('ACTIVE', 'active'));
+    tags.appendChild(tag(server.official ? 'OFFICIAL' : 'CUSTOM', server.official ? 'official' : 'custom'));
+    if (server.isDefault) tags.appendChild(tag('DEFAULT', 'default'));
+    head.appendChild(tags);
+    card.appendChild(head);
+
+    const url = document.createElement('code');
+    url.className = 'server-url';
+    url.textContent = server.url;
+    card.appendChild(url);
+
+    const note = document.createElement('p');
+    note.className = 'server-note';
+    note.textContent = server.active
+      ? 'This is the server selected for your local copy.'
+      : 'Switch the local copy to this server and start the game.';
+    card.appendChild(note);
+
+    const form = document.createElement('form');
+    form.method = 'post';
+    form.action = '/__servers/select';
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'id';
+    input.value = server.id;
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.className = 'btn gold';
+    button.textContent = server.active ? 'Play again' : 'Play on this server';
+    form.append(input, button);
+    card.appendChild(form);
+    return card;
+  }
+
+  try {
+    const res = await fetch('/__servers', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const active = data.servers.find((server) => server.active);
+    status.textContent = 'Current server: ' + (active ? active.name : data.current) + ' · ' + data.servers.length + ' configured';
+    grid.replaceChildren(...data.servers.map(makeCard));
+  } catch (error) {
+    status.textContent = 'Could not load the server list: ' + error.message;
+  }
+})();
+</script>
+</body>
+</html>
