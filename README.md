@@ -51,13 +51,15 @@ What it does:
 - Player movement, names, and global chat
 - Guest profiles that stay while the server runs
 - Tools, clothes, and pets from packs (buy and equip)
+- Scrapping: scrap spare items for dirt, or use one spare item to help pay for a pack
 - Online player count
 
 What it does not do:
 
-- No accounts, friends, guilds, trading, voice chat, leaderboards, events, or replays
-- Each hit breaks one block, and tool special powers do not apply
-- Pets can be equipped, but they do not dig
+- No accounts, friends, guilds, trading, voice chat, leaderboards, events, layouts, pet summoning, or replays
+- No tool levels, tool special powers, or auto-scrap. Each hit breaks one block.
+- Pets can be stored and selected in the inventory, but they do not appear or dig in the world.
+- Chat is Global only. Messages typed in the Guild and Friends tabs are ignored.
 - All data (world, names, items, tokens) is in memory. It resets when the server stops, sleeps, or deploys again. It can reset if the server process restarts.
 - No chat moderation
 

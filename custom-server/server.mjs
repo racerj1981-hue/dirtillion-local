@@ -24,6 +24,8 @@ const MAX_CHUNKS_PER_VIEW = 64;
 const REACH_CELLS = 150;
 const MAX_HITS_PER_SECOND = 40;
 const MAX_CHAT = 200;
+const MAX_PROFILES = 5000;
+const WORLD_DIRT_TOTAL = 1_000_000_000_000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -105,32 +107,64 @@ const LIFE_TIERS = [0, 280, 1000, 3100, 8500, 21000, 110000, 330000, 1400000, 59
 const PACK_MULT = { tool: 1, cloth: 1.5, pet: 2.5 };
 const PACK_POOLS = {
   tool: [
-    ['t_spoon', 't_stick', 't_woodpick', 't_trowel', 't_shovel', 't_claw'],
-    ['t_stonepick', 't_boomerang', 't_baguette', 't_scythe', 't_lantern', 't_skewer', 't_moledrill'],
-    ['t_drill', 't_goldsledge', 't_prospick', 't_mirrorpick', 't_frostgrave', 't_glitchpick', 't_ghosticle', 't_meteor'],
-    ['t_plasmasaber', 't_dragonbreath', 't_wishstar', 't_dragonblade', 't_voidspear', 't_crimsonblade', 't_glitchspoon', 't_starcannon'],
+    ['t_spoon', 't_stick', 't_rock', 't_trowel', 't_woodpick', 't_shovel', 't_stonepick'],
+    ['t_boomerang', 't_drill', 't_voidspear', 't_dynamite', 't_gamablade', 't_claw', 't_moledrill', 't_prospick'],
+    ['t_skewer', 't_meteor', 't_goldsledge', 't_ghosticle', 't_starcannon', 't_comet', 't_plasmasaber', 't_mirrorpick', 't_wishstar'],
+    ['t_baguette', 't_scythe', 't_dragonblade', 't_frostgrave', 't_glitchpick', 't_lantern', 't_dragonbreath', 't_hellking'],
   ],
   cloth: [
-    ['c_goldgloves', 'c_goldvest', 'c_knighthelm', 'c_tabi', 'c_shinobimask', 'c_goggles', 'c_sneakers', 'c_workgloves', 'c_minercap', 'c_overalls'],
-    ['c_pocketportal', 'c_riftscarf', 'c_cometboots', 'c_goldboots', 'c_goldpan', 'c_jetpack', 'c_glider', 'c_petpack'],
-    ['c_pocketportal', 'c_riftscarf', 'c_cometboots', 'c_goldboots', 'c_jetpack', 'c_glider'],
-    ['c_pocketportal', 'c_riftscarf', 'c_cometboots'],
+    ['c_paperhat', 'c_minercap', 'c_sneakers', 'c_workgloves', 'c_goggles', 'c_pocketportal', 'c_sock', 'c_petrock'],
+    ['c_goldgloves', 'c_goldvest', 'c_overalls', 'c_goldpan', 'c_tabi', 'c_shinobimask', 'c_glider', 'c_echo', 'c_petbell', 'c_dashers'],
+    ['c_knighthelm', 'c_petpack', 'c_riftscarf', 'c_goldboots', 'c_jetpack', 'c_halo', 'c_cometboots', 'c_nebulacloak'],
+    ['c_aurorawings', 'c_dragonclaws', 'c_dragonarmor', 'c_hourglass', 'c_phoenix', 'c_dragonwings', 'c_infinityboots', 'c_whitevow', 'c_paradoxhat', 'c_paradoxsuit'],
   ],
   pet: [
-    ['p_mouse', 'p_sloth', 'p_grub', 'p_snail', 'p_bug', 'p_dustbunny', 'p_hamster', 'p_beetle'],
-    ['p_holycow', 'p_fox', 'p_ferret', 'p_badger', 'p_armadillo', 'p_mole'],
-    ['p_dragon', 'p_angelbunny', 'p_glitchcat', 'p_mooncat', 'p_prismfox', 'p_fractalfly'],
-    ['p_dragon', 'p_angelbunny', 'p_starwhale', 'p_nebulajelly'],
+    ['p_dustbunny', 'p_grub', 'p_mouse', 'p_snail', 'p_beetle', 'p_mole'],
+    ['p_badger', 'p_ferret', 'p_armadillo', 'p_hamster', 'p_fox', 'p_golem'],
+    ['p_dragon', 'p_sloth', 'p_angelbunny', 'p_holycow', 'p_mooncat', 'p_starwhale', 'p_nebulajelly', 'p_blackhole'],
+    ['p_astralstag', 'p_prismfox', 'p_fiona', 'p_timeturtle', 'p_wyrm', 'p_fractalfly', 'p_ouroboros', 'p_glitchcat', 'p_paradoxpenguin'],
   ],
 };
 const CLOTH_SLOTS = {
-  c_goldgloves: 'hands', c_workgloves: 'hands', c_goldvest: 'body', c_overalls: 'body',
-  c_knighthelm: 'head', c_minercap: 'head', c_goldpan: 'head',
-  c_tabi: 'feet', c_sneakers: 'feet', c_cometboots: 'feet', c_goldboots: 'feet',
-  c_shinobimask: 'face', c_goggles: 'face',
-  c_pocketportal: 'neck', c_riftscarf: 'neck',
-  c_jetpack: 'back', c_glider: 'back', c_petpack: 'back',
+  c_aurorawings: 'back', c_cometboots: 'feet', c_dashers: 'feet', c_dragonarmor: 'body',
+  c_dragonclaws: 'hands', c_dragonwings: 'back', c_echo: 'face', c_glider: 'back',
+  c_goggles: 'face', c_goldboots: 'feet', c_goldgloves: 'hands', c_goldpan: 'back',
+  c_goldvest: 'body', c_halo: 'head', c_hourglass: 'neck', c_infinityboots: 'feet',
+  c_jetpack: 'back', c_knighthelm: 'head', c_minercap: 'head', c_nebulacloak: 'back',
+  c_overalls: 'body', c_paperhat: 'head', c_paradoxhat: 'head', c_paradoxsuit: 'body',
+  c_petbell: 'neck', c_petpack: 'back', c_petrock: 'neck', c_phoenix: 'feet',
+  c_pocketportal: 'neck', c_riftscarf: 'neck', c_shinobimask: 'face', c_sneakers: 'feet',
+  c_sock: 'feet', c_tabi: 'feet', c_whitevow: 'face', c_workgloves: 'hands',
 };
+// Item rarity from the game client. Scrap value and pack pools follow it.
+const ITEM_RARITY = {
+  c_aurorawings: 11, c_cometboots: 9, c_dashers: 5, c_dragonarmor: 12, c_dragonclaws: 11, c_dragonwings: 13,
+  c_echo: 4, c_glider: 5, c_goggles: 2, c_goldboots: 7, c_goldgloves: 3, c_goldpan: 4,
+  c_goldvest: 3, c_halo: 7, c_hourglass: 12, c_infinityboots: 13, c_jetpack: 7, c_knighthelm: 6,
+  c_minercap: 1, c_nebulacloak: 10, c_overalls: 3, c_paperhat: 0, c_paradoxhat: 14, c_paradoxsuit: 14,
+  c_petbell: 4, c_petpack: 6, c_petrock: 0, c_phoenix: 12, c_pocketportal: 2, c_riftscarf: 6,
+  c_shinobimask: 5, c_sneakers: 1, c_sock: 0, c_tabi: 4, c_whitevow: 12, c_workgloves: 1,
+  p_angelbunny: 7, p_armadillo: 4, p_astralstag: 11, p_badger: 3, p_beetle: 2, p_blackhole: 10,
+  p_dragon: 6, p_dustbunny: 0, p_ferret: 3, p_fiona: 12, p_fox: 5, p_fractalfly: 13,
+  p_glitchcat: 14, p_golem: 5, p_grub: 0, p_hamster: 4, p_holycow: 7, p_mole: 2,
+  p_mooncat: 9, p_mouse: 1, p_nebulajelly: 10, p_ouroboros: 13, p_paradoxpenguin: 14, p_prismfox: 11,
+  p_sloth: 6, p_snail: 1, p_starwhale: 9, p_timeturtle: 12, p_wyrm: 12,
+  t_baguette: 11, t_boomerang: 3, t_claw: 5, t_comet: 9, t_dragonblade: 12, t_dragonbreath: 14,
+  t_drill: 3, t_dynamite: 4, t_frostgrave: 13, t_gamablade: 4, t_ghosticle: 8, t_glitchpick: 13,
+  t_goldsledge: 7, t_hellking: 13, t_lantern: 14, t_meteor: 6, t_mirrorpick: 10, t_moledrill: 5,
+  t_plasmasaber: 10, t_prospick: 5, t_rock: 0, t_scythe: 11, t_shovel: 2, t_skewer: 6,
+  t_spoon: 0, t_starcannon: 8, t_stick: 0, t_stonepick: 2, t_trowel: 1, t_voidspear: 4,
+  t_wishstar: 10, t_woodpick: 1,
+};
+const SCRAP_BASE = [14, 50, 160, 430, 1100, 5500, 17000, 70000, 300000, 1500000, 6000000, 20000000, 78000000];
+const SCRAP_MULT = [0.25, 0.25, 0.25, 0.16, 0.16, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15];
+
+function scrapValue(id) {
+  const rarity = ITEM_RARITY[id];
+  if (rarity === undefined) return 0;
+  if (rarity >= 13) return 58_500_000 * 3 ** (rarity - 13);
+  return Math.max(1, Math.floor(SCRAP_BASE[rarity] * SCRAP_MULT[rarity]));
+}
 const NAME_A = ['Happy', 'Cheesy', 'Fuzzy', 'Zesty', 'Sunny', 'Lucky', 'Silly', 'Brave', 'Calm', 'Swift', 'Jolly', 'Bright'];
 const NAME_B = ['Crab', 'Beetle', 'Otter', 'Panda', 'Fox', 'Frog', 'Koala', 'Tiger', 'Wolf', 'Mole', 'Toad', 'Moth'];
 
@@ -161,6 +195,13 @@ const profiles = new Map();
 const players = new Map();
 const sockets = new Set();
 let nextId = 10000;
+
+function pruneProfiles() {
+  for (const [token, profile] of profiles) {
+    if (profiles.size <= MAX_PROFILES) break;
+    if (!players.has(profile.id)) profiles.delete(token);
+  }
+}
 
 function makeName() {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -563,7 +604,7 @@ function sendWelcome(conn) {
     me,
     x: conn.x,
     y: conn.y,
-    left: 1_000_000_000_000,
+    left: WORLD_DIRT_TOTAL,
     on: onlineCount(),
     now: Date.now(),
     role: 0,
@@ -574,7 +615,7 @@ function sendWelcome(conn) {
   sendJson(conn, { t: 'friends', list: [], req: [], sent: [] });
   sendJson(conn, { t: 'lays', l: [], n: 3 });
   sendJson(conn, { t: 'tag' });
-  sendJson(conn, { t: 'g', left: 1_000_000_000_000, on: onlineCount() });
+  sendJson(conn, { t: 'g', left: WORLD_DIRT_TOTAL, on: onlineCount() });
 }
 
 function attachProfile(conn, profile) {
@@ -614,7 +655,7 @@ function attachProfile(conn, profile) {
   }
   broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
   broadcast({ t: 'ps', a: [conn.id, conn.x, conn.y, conn.vx, conn.vy, conn.f, conn.a] }, conn);
-  broadcast({ t: 'g', left: 1_000_000_000_000, on: onlineCount() });
+  broadcast({ t: 'g', left: WORLD_DIRT_TOTAL, on: onlineCount() });
 }
 
 function handleHello(conn, msg) {
@@ -624,6 +665,7 @@ function handleHello(conn, msg) {
   if (!profile) {
     const fresh = createProfile();
     profiles.set(fresh.token, fresh);
+    if (profiles.size > MAX_PROFILES) pruneProfiles();
     sendJson(conn, { t: 'go', r: 1, token: fresh.token });
     return;
   }
@@ -717,6 +759,7 @@ function handleHit(conn, msg) {
 
 function handleChat(conn, msg) {
   if (!conn.ready) return;
+  if (msg.ch) return; // Guild and Friends chat are not available on this server.
   const now = Date.now();
   if (now - conn.lastChat < 1200) return;
   let text = typeof msg.m === 'string' ? msg.m : '';
@@ -724,6 +767,68 @@ function handleChat(conn, msg) {
   if (!text) return;
   conn.lastChat = now;
   broadcast({ t: 'chat', from: conn.name, cc: conn.profile.cc || '', m: text, id: conn.id });
+}
+
+function inUseCount(profile, id) {
+  let used = 0;
+  if (profile.tool === id) used += 1;
+  if (Object.values(profile.worn || {}).includes(id)) used += 1;
+  if ((profile.active || []).includes(id)) used += 1;
+  return used;
+}
+
+function canScrap(profile, id, count) {
+  if (typeof id !== 'string' || !Object.hasOwn(ITEM_RARITY, id)) return false;
+  const owned = profile.items[id] || 0;
+  if (!Number.isSafeInteger(count) || count < 1 || count > owned) return false;
+  return owned - count >= inUseCount(profile, id);
+}
+
+function removeItems(profile, id, count) {
+  const left = (profile.items[id] || 0) - count;
+  if (left > 0) profile.items[id] = left;
+  else delete profile.items[id];
+}
+
+function sendMe(conn, fields) {
+  sendJson(conn, { t: 'me', me: fields });
+}
+
+function handleScrap(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const id = msg.id;
+  const count = msg.n === undefined ? 1 : Math.trunc(Number(msg.n));
+  if (!canScrap(profile, id, count)) {
+    sendJson(conn, { t: 'err', m: 'That item cannot be scrapped now.' });
+    return;
+  }
+  removeItems(profile, id, count);
+  profile.dirt += scrapValue(id) * count;
+  sendMe(conn, { dirt: profile.dirt, items: profile.items });
+}
+
+function handleScraps(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const list = msg.items;
+  if (!list || typeof list !== 'object' || Array.isArray(list)) return;
+  const ids = Object.keys(list);
+  if (ids.length === 0 || ids.length > 250) return;
+  const plan = [];
+  let dirt = 0;
+  for (const id of ids) {
+    const count = Math.trunc(Number(list[id]));
+    if (!canScrap(profile, id, count)) {
+      sendJson(conn, { t: 'err', m: 'That item cannot be scrapped now.' });
+      return;
+    }
+    plan.push([id, count]);
+    dirt += scrapValue(id) * count;
+  }
+  for (const [id, count] of plan) removeItems(profile, id, count);
+  profile.dirt += dirt;
+  sendMe(conn, { dirt: profile.dirt, items: profile.items });
 }
 
 function handleBuy(conn, msg) {
@@ -735,19 +840,31 @@ function handleBuy(conn, msg) {
   const profile = conn.profile;
   if (tier > tierFromLife(profile.life)) return;
   const cost = packCost(type, tier);
-  if (profile.dirt < cost) {
+  let scrapId = null;
+  let scrapCredit = 0;
+  if (msg.scrap !== undefined && msg.scrap !== null && msg.scrap !== '') {
+    if (!canScrap(profile, msg.scrap, 1)) {
+      sendJson(conn, { t: 'err', m: 'That item cannot be scrapped now.' });
+      return;
+    }
+    scrapId = msg.scrap;
+    scrapCredit = scrapValue(scrapId);
+  }
+  if (profile.dirt + scrapCredit < cost) {
     sendJson(conn, { t: 'err', m: 'You need more dirt.' });
     return;
   }
+  if (scrapId) removeItems(profile, scrapId, 1);
+  profile.dirt += scrapCredit - cost;
   const pools = PACK_POOLS[type][poolIndex(tier)];
   const item = pools[randomInt(pools.length)];
   const isNew = !(profile.items[item] > 0);
-  profile.dirt -= cost;
   profile.items[item] = (profile.items[item] || 0) + 1;
   profile.opened += 1;
   sendJson(conn, {
-    t: 'got', c: type, k: tier, id: item, d: profile.dirt, isNew, sc: 0, item,
+    t: 'got', c: type, k: tier, id: item, d: profile.dirt, isNew, sc: 0,
   });
+  if (scrapId) sendMe(conn, { dirt: profile.dirt, items: profile.items });
 }
 
 function handleEquip(conn, msg) {
@@ -811,6 +928,12 @@ function handleMessage(conn, msg) {
     case 'buy':
       handleBuy(conn, msg);
       break;
+    case 'scrap':
+      handleScrap(conn, msg);
+      break;
+    case 'scraps':
+      handleScraps(conn, msg);
+      break;
     case 'equip':
       handleEquip(conn, msg);
       break;
@@ -839,7 +962,7 @@ function cleanup(conn) {
     players.delete(conn.id);
     console.log(`${conn.name} left (${onlineCount()} online)`);
     broadcast({ t: 'pl', i: [conn.id] });
-    broadcast({ t: 'g', left: 1_000_000_000_000, on: onlineCount() });
+    broadcast({ t: 'g', left: WORLD_DIRT_TOTAL, on: onlineCount() });
   }
   try { conn.socket.destroy(); } catch {}
 }
