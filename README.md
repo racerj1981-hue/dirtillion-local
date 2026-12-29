@@ -61,7 +61,7 @@ What it does:
 - Three saved outfit layouts in the bag: save the current tool, clothes, and pets, then restore them later
 - Content Creator panel: shows the application form instead of hanging, and explains that applications are closed
 - Player cards for yourself and other players; searching names in chat commands
-- Movement digging (dash and boots) and ground pounds with pound boots persist and give dirt
+- Boomerang throws with the rock and boomerang pick, movement digging with ghost or dash-break boots, and ground pounds with pound boots persist and give dirt
 - Hiding buttons and dialogs that the client marks as hidden (the live stylesheet otherwise overrides some of them)
 - Online player count and world dirt left
 
@@ -69,7 +69,7 @@ What it does not do:
 
 - No accounts. Profiles are guests on this computer. Sign-in, sign-up, password reset, and e-mail forms show a message instead of changing the profile.
 - No guilds, trading, voice chat, events, pet summoning, replays, chess, Shop purchases, or Content Creator applications. These controls either show a message or are disabled by the guest profile state.
-- No tool levels, tool special powers, auto-scrap, or set bonuses. Each normal hit breaks one block and gives 1 dirt. Multi-block tool shapes, extra yield, crit, echo, set bonuses, pet digging, and pet bag size are not applied.
+- No tool levels, auto-scrap, or set bonuses. Each normal hit breaks one block and gives 1 dirt. Multi-block tool shapes, extra yield, crit, echo, set bonuses, most special tool powers, pet digging, and pet bag size are not applied.
 - Pets can be selected in the inventory. Active pets add their luck to pack odds, but they do not appear or dig in the world.
 - Achievements are not tracked.
 - Chat is Global only. Typing in the Guild or Friends tab shows a message; those channels are not separate here.

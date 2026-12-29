@@ -34,8 +34,42 @@ const SPAWN_Y = SURFACE_Y * CHUNK;
 const MAX_MESSAGE = 256 * 1024;
 const MAX_VIEW_CHUNKS = 1024;
 const VIEW_BATCH_CHUNKS = 256;
-const REACH_CELLS = 256;
+const HAND_REACH = 3.5;
+const REACH_MARGIN = 2;
 const MAX_HITS_PER_SECOND = 40;
+const MAX_PH_PER_SECOND = 120;
+const MAX_MOVE_BREAK_PER_SECOND = 800;
+// Base tool reaches taken from the live client's tool definitions.
+const TOOL_REACH = {
+  t_spoon: 3.5, t_stick: 3.5, t_rock: 3.5, t_woodpick: 3.5, t_trowel: 3.5, t_stonepick: 4,
+  t_shovel: 4, t_drill: 3.5, t_boomerang: 4, t_glitchspoon: 4, t_dynamite: 7, t_zaprod: 4.5,
+  t_gamablade: 4.5, t_voidspear: 6, t_claw: 4.5, t_bouncyhalo: 4, t_moledrill: 4, t_prospick: 4.5,
+  t_laser: 6, t_meteor: 4.5, t_telekinesis: 12, t_worm: 4, t_shuriken: 5, t_thor: 5,
+  t_starcannon: 12, t_comet: 5, t_ricochethalo: 5, t_blackhole: 14, t_eraser: 12, t_mirrorpick: 6,
+  t_grandmaster: 6, t_scythe: 13, t_fractal: 18, t_titancannon: 18, t_endless: 6, t_halosaw: 10,
+  t_glitchpick: 30, t_meteorhalo: 6, t_nebulasaw: 12, t_bigbang: 40, t_lantern: 15,
+  t_dragonbreath: 38, t_sunkatana: 30, t_plasmasaber: 34, t_busterslab: 60, t_frostgrave: 70,
+  t_moonfang: 72, t_hellking: 74, t_yoru: 150, t_sealblade: 85, t_deletekey: 60, t_wildcard: 40,
+  t_justice: 120, t_hollowblue: 66, t_apogee: 110, t_nikafruit: 90, t_devshovel: 130,
+  t_excalibur: 180, t_worldeater: 112, t_baguette: 7, t_dragonblade: 52, t_mikubeam: 44,
+  t_soulreaper: 60, t_dirtdestiny: 11, t_steak: 4.5, t_skewer: 6, t_goldsledge: 5,
+  t_shattered: 46, t_stik: 8, t_wishstar: 56, t_lavaspear: 24, t_ghosticle: 30, t_darksword: 36,
+  t_dracostaff: 5, t_hopeharp: 32, t_voidsword: 8, t_klewang: 4.5, t_holyspoon: 5, t_sundrawn: 5,
+  t_typhoon: 5, t_nukepowder: 14, t_dragonhead: 15, t_voidbreaker: 68, t_universe: 8, t_codecutter: 125,
+  t_earthblade: 8, t_secretblade: 115, t_mandate: 9, t_decree: 26, t_deathbringer: 106, t_infblade: 76,
+  t_worldslash: 180,
+};
+const TOOL_THROW = new Set(['t_rock', 't_boomerang']);
+// Clothing modifiers taken from the live client's clothing definitions.
+const CLOTH_REACH = {
+  c_goggles: 1, c_echo: 1, c_shinobimask: 1, c_mirrormask: 1, c_titanvisor: 2, c_voidvisor: 4,
+  c_whitevow: 4, c_bloofgaze: 4, c_infinitylens: 5, c_zeroday: 5, c_hollowred: 6, c_dd_gauntlets: 6,
+};
+const CLOTH_GHOST = new Set(['c_glitchshoes', 'c_noclip']);
+const CLOTH_DASH_BREAK = {
+  c_cometboots: 5, c_dragonboots: 6, c_phoenix: 7, c_infinityboots: 9, c_titanjets: 9,
+  c_glitchshoes: 11, c_noclip: 12, c_trillionwings: 13,
+};
 const MAX_CHAT = 200;
 const MAX_PROFILES = 5000;
 const WORLD_DIRT_TOTAL = 1_000_000_000_000;
@@ -1183,6 +1217,7 @@ function movePlayer(conn, fields) {
   conn.y = clampNumber(y, -2000, WORLD_H * CHUNK - 1, conn.y);
   conn.vx = clampNumber(vx, -5000, 5000, 0);
   conn.vy = clampNumber(vy, -5000, 5000, 0);
+  if (Math.hypot(conn.vx, conn.vy) >= 550) conn.lastFastAt = Date.now();
   conn.f = f < 0 ? -1 : 1;
   conn.a = Math.trunc(a) & 0xffff;
   if (conn.profile.x !== conn.x || conn.profile.y !== conn.y) {
@@ -1242,10 +1277,29 @@ function handleView(conn, msg) {
   if (k.length) sendJson(conn, { t: 'ch', k, v });
 }
 
+function underRate(conn, field, max, now) {
+  const list = (conn[field] || []).filter((t) => now - t < 1000);
+  if (list.length >= max) { conn[field] = list; return false; }
+  list.push(now);
+  conn[field] = list;
+  return true;
+}
+
+function wornReach(profile) {
+  let reach = 0;
+  for (const itemId of Object.values(profile.worn || {})) reach += CLOTH_REACH[itemId] || 0;
+  return reach;
+}
+
+function playerReach(profile) {
+  const base = TOOL_REACH[profile.tool] ?? HAND_REACH;
+  return base + wornReach(profile) + REACH_MARGIN;
+}
+
 function handleHit(conn, msg) {
   if (!conn.ready) return;
   const now = Date.now();
-  conn.hitTimes = conn.hitTimes.filter((t) => now - t < 1000);
+  conn.hitTimes = (conn.hitTimes || []).filter((t) => now - t < 1000);
   if (conn.hitTimes.length >= MAX_HITS_PER_SECOND) return;
   conn.hitTimes.push(now);
 
@@ -1255,7 +1309,7 @@ function handleHit(conn, msg) {
   if (!inWorld(x, y) || y < SURFACE_Y) return;
   const cx = conn.x / CHUNK;
   const cy = (conn.y - 14) / CHUNK;
-  if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > REACH_CELLS) return;
+  if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > playerReach(conn.profile)) return;
   if (!isDirt(x, y)) return;
 
   setDirt(x, y, false);
@@ -1334,19 +1388,28 @@ function handleWhisper(conn, targetName, body) {
   sendSys(target, `From ${conn.name}: ${text}`);
 }
 
+function splitWhisperTarget(rest) {
+  const text = String(rest || '');
+  const lower = text.toLowerCase();
+  const names = new Set();
+  for (const p of players.values()) if (p.ready && p.name) names.add(p.name);
+  for (const p of profiles.values()) if (p.name) names.add(p.name);
+  for (const name of [...names].sort((a, b) => b.length - a.length)) {
+    const prefix = name.toLowerCase() + ' ';
+    if (lower.startsWith(prefix)) return { name, text: text.slice(prefix.length).trim() };
+  }
+  const space = text.indexOf(' ');
+  if (space < 0) return { name: text.trim(), text: '' };
+  return { name: text.slice(0, space), text: text.slice(space + 1).trim() };
+}
+
 function handleChatCommand(conn, text) {
   const parts = text.slice(1).trim().split(/\s+/);
   const command = (parts.shift() || '').toLowerCase();
   const rest = parts.join(' ');
   switch (command) {
-    case 'help':
-      sendSys(conn, 'Commands: /help /rules /ping /friends /flex /msg <player> <text> /r <text> /friend <player> /tp <player|on|off> /tpahere <player> /tpaccept /tpdeny /trade <player|on|off>');
-      return;
     case 'rules':
       sendSys(conn, 'Be kind. No spam, no cheating, and no personal information. This community server has no moderators.');
-      return;
-    case 'ping':
-      sendSys(conn, 'Ping: this community server is local or directly hosted.');
       return;
     case 'friends': {
       const names = [];
@@ -1399,9 +1462,9 @@ function handleChatCommand(conn, text) {
     case 'tell':
     case 'whisper':
     case 'pm': {
-      const space = rest.indexOf(' ');
-      if (space < 0) { sendSys(conn, 'Use /msg <player> <text>.'); return; }
-      handleWhisper(conn, rest.slice(0, space), rest.slice(space + 1));
+      const split = splitWhisperTarget(rest);
+      if (!split.text) { sendSys(conn, 'Use /msg <player> <text>.'); return; }
+      handleWhisper(conn, split.name, split.text);
       return;
     }
     case 'r':
@@ -1597,6 +1660,19 @@ function handleMoveBreak(conn, msg) {
   if (!conn.ready) return;
   const cells = msg.c;
   if (!Array.isArray(cells) || cells.length === 0 || cells.length > 80) return;
+  const profile = conn.profile;
+  const feet = profile.worn && profile.worn.feet;
+  const ghost = CLOTH_GHOST.has(feet);
+  const dashBreak = CLOTH_DASH_BREAK[feet] || 0;
+  if (!ghost && !dashBreak) return;
+  const now = Date.now();
+  const dashing = dashBreak > 0 && now - (conn.lastFastAt || 0) < 400;
+  if (!ghost && !dashing) return;
+  const rate = conn.mvRate && now - conn.mvRate.at < 1000 ? conn.mvRate : (conn.mvRate = { at: now, n: 0 });
+  if (rate.n >= MAX_MOVE_BREAK_PER_SECOND) return;
+  const cx = conn.x / CHUNK;
+  const cy = (conn.y - 14) / CHUNK;
+  const maxDy = dashBreak ? Math.ceil(dashBreak / 2) + 1 : 2;
   const changed = [];
   let lastX = 0;
   let lastY = 0;
@@ -1605,9 +1681,9 @@ function handleMoveBreak(conn, msg) {
     const y = Math.trunc(Number(cells[i + 1]));
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (!inWorld(x, y) || y < SURFACE_Y || !isDirt(x, y)) continue;
-    const cx = conn.x / CHUNK;
-    const cy = (conn.y - 14) / CHUNK;
-    if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > REACH_CELLS) continue;
+    if (Math.abs(x + 0.5 - cx) > 2.2 || Math.abs(y + 0.5 - cy) > maxDy) continue;
+    if (rate.n >= MAX_MOVE_BREAK_PER_SECOND) break;
+    rate.n += 1;
     setDirt(x, y, false);
     changed.push({ c: [x, y] });
     lastX = x;
@@ -1615,7 +1691,6 @@ function handleMoveBreak(conn, msg) {
   }
   if (!changed.length) return;
   const count = changed.length;
-  const profile = conn.profile;
   profile.dirt += count;
   profile.broken += count;
   profile.life = profile.broken;
@@ -1647,6 +1722,12 @@ function handlePound(conn, msg) {
   const profile = conn.profile;
   const radius = BOOTS_POUND[profile.worn && profile.worn.feet] || 0;
   if (radius <= 0) return;
+  const now = Date.now();
+  if (now - (conn.lastPound || 0) < 300) return;
+  const cx = conn.x / CHUNK;
+  const cy = conn.y / CHUNK;
+  if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > radius + 2.5) return;
+  conn.lastPound = now;
   const reach = Math.ceil(radius) + 1;
   const changed = [];
   for (let dy = -reach; dy <= reach; dy++) {
@@ -1669,6 +1750,30 @@ function handlePound(conn, msg) {
   markProfilesDirty();
   broadcast({ t: 'op', o: changed, by: conn.id });
   sendJson(conn, { t: 'gain', n: count, d: profile.dirt, l: profile.life, b: count, x, y });
+}
+
+function handleBoomerang(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  if (!TOOL_THROW.has(profile.tool)) return;
+  const now = Date.now();
+  if (!underRate(conn, 'phTimes', MAX_PH_PER_SECOND, now)) return;
+  const x = Math.trunc(Number(msg.x));
+  const y = Math.trunc(Number(msg.y));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (!inWorld(x, y) || y < SURFACE_Y || !isDirt(x, y)) return;
+  const cx = conn.x / CHUNK;
+  const cy = (conn.y - 14) / CHUNK;
+  if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > 9.5) return;
+  setDirt(x, y, false);
+  profile.dirt += 1;
+  profile.broken += 1;
+  profile.life = profile.broken;
+  if (!profile.digBy) profile.digBy = { hand: 0, pound: 0, dash: 0 };
+  profile.digBy.hand = (profile.digBy.hand || 0) + 1;
+  markProfilesDirty();
+  broadcast({ t: 'op', o: [{ c: [x, y] }], by: conn.id });
+  sendJson(conn, { t: 'gain', n: 1, d: profile.dirt, l: profile.life, b: 1, x, y });
 }
 
 function handleBrk(conn) {
@@ -1961,20 +2066,13 @@ function handleLayout(conn, msg) {
   if (msg.op === 'use') {
     const layout = profile.layouts[index];
     if (!layout) { sendErr(conn, `Layout ${index + 1} is empty. Save one in your bag.`); return; }
-    const tool = layout.tool && layout.tool.startsWith('t_') && profile.items[layout.tool] > 0 ? layout.tool : null;
-    const worn = {};
-    for (const [slot, itemId] of Object.entries(layout.worn || {})) {
-      if (typeof itemId === 'string' && CLOTH_SLOTS[itemId] === slot && profile.items[itemId] > 0) worn[slot] = itemId;
-    }
-    const active = [];
-    for (const itemId of layout.pets || []) {
-      if (typeof itemId === 'string' && itemId.startsWith('p_') && profile.items[itemId] > 0 && !active.includes(itemId) && active.length < MAX_ACTIVE_PETS) active.push(itemId);
-    }
-    profile.tool = tool;
-    profile.worn = worn;
-    profile.active = active;
+    const clean = sanitizeLayout(layout, profile.items);
+    if (!clean) { sendErr(conn, `Layout ${index + 1} is empty. Save one in your bag.`); return; }
+    profile.tool = clean.tool;
+    profile.worn = clean.worn;
+    profile.active = clean.pets;
     markProfilesDirty();
-    sendJson(conn, { t: 'me', me: { tool, worn, active } });
+    sendJson(conn, { t: 'me', me: { tool: clean.tool, worn: clean.worn, active: clean.pets } });
     broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
     sendLays(conn);
     return;
@@ -2013,6 +2111,9 @@ function handleMessage(conn, msg) {
       break;
     case 'hit':
       handleHit(conn, msg);
+      break;
+    case 'ph':
+      handleBoomerang(conn, msg);
       break;
     case 'chat':
       handleChat(conn, msg);
@@ -2149,6 +2250,10 @@ function setupConnection(socket, url, country = '') {
     country,
     playMark: 0,
     lastWarp: 0,
+    lastPound: 0,
+    lastFastAt: 0,
+    mvRate: null,
+    phTimes: [],
     lastWhisper: '',
     tpReq: null,
     buffer: Buffer.alloc(0),
