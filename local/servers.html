@@ -105,6 +105,7 @@
 }</code></pre>
     <p>Use <code>http://</code> or <code>https://</code>. A path prefix such as <code>https://example.com/dirtillion</code> also works. The server must speak Dirtillion's server protocol: WebSocket <code>/ws</code> and <code>/ws/&lt;region&gt;</code>, plus <code>/room</code>, <code>/api/*</code>, and <code>/replay/*</code>.</p>
     <p><code>"autostart": true</code> makes <code>serve.mjs</code> start the bundled community server for a local <code>http://127.0.0.1</code> entry. With one server, the game page has no extra server button; with two or more, a Servers button and Change server link appear.</p>
+    <p>Adding an entry does not change the current choice. After you restart <code>serve.mjs</code>, reload this page and click <b>Play on this server</b>, or set <code>default</code> to its id in <code>servers.json</code>.</p>
     <p>Each server has its own saved login token. The official server needs an internet connection. The optional community server in <code>custom-server/</code> is described in the README.</p>
   </section>
 </main>

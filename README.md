@@ -175,7 +175,7 @@ The default `servers.json` uses only the official Dirtillion server:
 }
 ```
 
-To use the bundled community server on this computer, add its entry to the `servers` array and restart `serve.mjs`:
+To use the bundled community server on this computer, add its entry to the `servers` array:
 
 ```json
 {
@@ -185,6 +185,8 @@ To use the bundled community server on this computer, add its entry to the `serv
   "autostart": true
 }
 ```
+
+Restart `serve.mjs`, then open <http://127.0.0.1:8080/servers> and click **Play on this server**. You can also set `"default": "community"` in `servers.json` before restarting.
 
 To add another custom server, add an entry to `servers.json`, restart `serve.mjs`, and open <http://127.0.0.1:8080/servers>:
 
