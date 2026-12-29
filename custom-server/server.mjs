@@ -144,7 +144,6 @@ let worldDirty = false;
 let profilesDirty = false;
 let saveTimer = null;
 let saveRunning = false;
-let saveWaiting = false;
 let savePromise = null;
 let shuttingDown = false;
 
@@ -159,10 +158,10 @@ function markProfilesDirty() {
 }
 
 function scheduleSave() {
-  if (!storeReady || saveTimer) return;
+  if (!storeReady || shuttingDown || saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    void flushSave();
+    void startSave();
   }, SAVE_DELAY_MS);
   if (saveTimer.unref) saveTimer.unref();
 }
@@ -173,48 +172,65 @@ async function writeJsonAtomic(file, value) {
   await rename(temp, file);
 }
 
-async function flushSave() {
-  if (!storeReady) return;
-  if (saveRunning) {
-    saveWaiting = true;
-    return savePromise;
-  }
-  saveRunning = true;
-  savePromise = (async () => {
-    do {
-      saveWaiting = false;
-      const saveWorld = worldDirty;
-      const saveProfiles = profilesDirty;
-      worldDirty = false;
-      profilesDirty = false;
-      if (!saveWorld && !saveProfiles) continue;
-      try {
-        if (saveWorld) {
-          const chunks = [...modifiedChunks].map(([key, bits]) => [key, bits.toString('base64')]);
-          await writeJsonAtomic(WORLD_FILE, { version: STORE_VERSION, chunks });
-        }
-        if (saveProfiles) {
-          await writeJsonAtomic(PROFILES_FILE, {
-            version: STORE_VERSION,
-            nextId,
-            profiles: [...profiles.values()],
-          });
-        }
-      } catch (error) {
-        console.error(`[store] save failed: ${error.message}`);
-        if (saveWorld) worldDirty = true;
-        if (saveProfiles) profilesDirty = true;
-        break;
-      }
-    } while (saveWaiting || worldDirty || profilesDirty);
-  })();
+async function saveOnce() {
+  const saveWorld = worldDirty;
+  const saveProfiles = profilesDirty;
+  worldDirty = false;
+  profilesDirty = false;
+  if (!saveWorld && !saveProfiles) return true;
   try {
-    await savePromise;
-  } finally {
+    if (saveWorld) {
+      const chunks = [...modifiedChunks].map(([key, bits]) => [key, bits.toString('base64')]);
+      await writeJsonAtomic(WORLD_FILE, { version: STORE_VERSION, chunks });
+    }
+    if (saveProfiles) {
+      await writeJsonAtomic(PROFILES_FILE, {
+        version: STORE_VERSION,
+        nextId,
+        profiles: [...profiles.values()],
+      });
+    }
+    return true;
+  } catch (error) {
+    console.error(`[store] save failed: ${error.message}`);
+    if (saveWorld) worldDirty = true;
+    if (saveProfiles) profilesDirty = true;
+    return false;
+  }
+}
+
+function startSave() {
+  if (!storeReady) return Promise.resolve(true);
+  if (saveRunning) return savePromise;
+  saveRunning = true;
+  const run = (async () => {
+    const success = await saveOnce();
     saveRunning = false;
     savePromise = null;
+    // Changes that arrive during a save wait for the next save delay instead
+    // of starting another full write immediately.
+    if ((worldDirty || profilesDirty) && !saveTimer) scheduleSave();
+    return success;
+  })();
+  savePromise = run;
+  return run;
+}
+
+// On shutdown, save until no changes remain. This waits for a save that is
+// already running and saves any changes that arrived during it.
+async function flushAllNow() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
   }
-  if ((worldDirty || profilesDirty) && !saveTimer) scheduleSave();
+  while (storeReady && (saveRunning || worldDirty || profilesDirty)) {
+    if (saveRunning) {
+      await savePromise;
+      continue;
+    }
+    const success = await startSave();
+    if (!success) break;
+  }
 }
 
 function plainObject(value) {
@@ -293,8 +309,8 @@ async function readStoreFile(file, key) {
   try {
     text = await readFile(file, 'utf8');
   } catch (error) {
-    if (error.code !== 'ENOENT') console.error(`[store] cannot read ${path.basename(file)}: ${error.message}`);
-    return null;
+    if (error.code === 'ENOENT') return null;
+    throw error;
   }
   let data;
   try {
@@ -362,9 +378,14 @@ async function initStore() {
     console.error(`[store] cannot create data folder ${DATA_DIR}: ${error.message}. World and profiles will not be saved.`);
     return;
   }
+  try {
+    await loadWorld();
+    await loadProfiles();
+  } catch (error) {
+    console.error(`[store] cannot load saved data: ${error.message}. Saving is turned off to protect the existing files.`);
+    return;
+  }
   storeReady = true;
-  await loadWorld();
-  await loadProfiles();
   console.log(`[store] data folder: ${DATA_DIR}`);
 }
 
@@ -1318,7 +1339,7 @@ async function shutdown() {
   if (storeReady) {
     worldDirty = true;
     profilesDirty = true;
-    await flushSave();
+    await flushAllNow();
   }
   process.exit(worldDirty || profilesDirty ? 1 : 0);
 }

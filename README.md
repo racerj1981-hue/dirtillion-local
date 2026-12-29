@@ -62,8 +62,9 @@ What it does not do:
 - Extra dirt yield, multi-block hits, crit, echo, set bonuses, pet digging, and pet bag size are not applied by the server.
 - Pets can be selected in the inventory. Active pets add their luck to pack odds, but they do not appear or dig in the world.
 - Chat is Global only. Messages typed in the Guild and Friends tabs are ignored.
-- World and guest profiles are saved every 2 seconds after changes and on a normal stop. A crash, forced kill, or power loss can lose the last few seconds of changes.
+- World and guest profiles are saved to disk while the server runs: at most about once every 2 seconds while changes continue, and once more on a normal stop. A crash, forced kill, or power loss can lose the last few seconds of changes.
 - Saved data lives in `data/` by default, or in `DATA_DIR`. On Render without a persistent disk, this folder is temporary: sleeping, restarts, and deploys clear the saved world and guest profiles.
+- If saved files cannot be read, the server logs an error and turns saving off so it does not overwrite them. If a save fails, it logs the error and tries again after the save delay.
 - Run one server instance per data folder. Two servers on the same folder can overwrite each other's saves. On Render, a persistent disk can attach to only one instance.
 - No chat moderation
 
@@ -81,7 +82,7 @@ Open <http://127.0.0.1:9000/>. The community server reads:
 
 Health check: <http://127.0.0.1:9000/healthz>. With Node.js, run `node custom-server/server.mjs` instead.
 
-The server creates `DATA_DIR` and saves the shared world (`world.json`) and guest profiles (`profiles.json`) there. Stop and start the server to keep them. Delete the folder contents, or set `DATA_DIR` to another folder, to start with fresh data. The default `data/` folder is ignored by git. If the folder cannot be created, the server still runs, but it logs a warning and does not save.
+The server creates `DATA_DIR` and saves the shared world (`world.json`) and guest profiles (`profiles.json`) there. Stop and start the server to keep them. Delete the folder contents, or set `DATA_DIR` to another folder, to start with fresh data. The default `data/` folder is ignored by git. If the folder cannot be created or the saved files cannot be read, the server still runs, but it logs an error and turns saving off. If a save fails, it logs the error and tries again.
 
 ### Put it online with Render (free plan)
 
@@ -149,7 +150,7 @@ services:
         value: /var/data
 ```
 
-The server writes `world.json` and `profiles.json` under `/var/data`. Render keeps this disk across restarts and deploys. If the disk is missing or not writable, the server logs a warning and runs without saving. To start with a fresh world, delete the files in the disk folder (or remove the disk).
+The server writes `world.json` and `profiles.json` under `/var/data`. Render keeps this disk across restarts and deploys. If the disk is missing, cannot be written, or its saved files cannot be read, the server logs an error and runs without saving. To start with a fresh world, delete the files in the disk folder (or remove the disk).
 
 ## Custom servers
 
