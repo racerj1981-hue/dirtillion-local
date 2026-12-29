@@ -1,4 +1,4 @@
-// Game data copied from the public game client (main.js) on 2026-12-28.
+// Game data copied from the public game client (main.js) on 2026-12-29.
 // Pure data and rules only: no Node imports and no side effects.
 
 export const PACK_COSTS = [14, 50, 160, 430, 1100, 5500, 17000, 70000, 300000, 1500000, 6000000, 20000000, 78000000, 260000000, 1100000000, 3500000000];
@@ -22,7 +22,10 @@ export const ITEMS = {
     t_hollowblue: 16, t_apogee: 17, t_nikafruit: 17, t_devshovel: 18, t_excalibur: 18, t_worldeater: 18,
     t_baguette: 11, t_dragonblade: 12, t_mikubeam: 9, t_soulreaper: 13, t_dirtdestiny: 13, t_steak: 6,
     t_skewer: 6, t_goldsledge: 7, t_shattered: 11, t_stik: 12, t_wishstar: 10, t_lavaspear: 7, t_ghosticle: 8,
-    t_darksword: 9, t_dracostaff: 10, t_hopeharp: 12, t_voidsword: 12
+    t_darksword: 9, t_dracostaff: 10, t_hopeharp: 12, t_voidsword: 12, t_klewang: 6, t_holyspoon: 7,
+    t_sundrawn: 7, t_typhoon: 8, t_nukepowder: 9, t_dragonhead: 9, t_voidbreaker: 16, t_universe: 10,
+    t_codecutter: 15, t_earthblade: 11, t_secretblade: 17, t_mandate: 12, t_decree: 12, t_deathbringer: 17,
+    t_infblade: 13, t_worldslash: 16
   },
   cloth: {
     c_paperhat: 0, c_sock: 0, c_petrock: 0, c_minercap: 1, c_workgloves: 1, c_sneakers: 1, c_prospecthat: 1,
@@ -39,7 +42,7 @@ export const ITEMS = {
     c_bloofgaze: 12, c_mobius: 13, c_infinitylens: 13, c_infinityboots: 13, c_titanjets: 13, c_dragonwings: 13,
     c_paradoxhat: 14, c_glitchshoes: 14, c_paradoxsuit: 14, c_glitchkey: 14, c_zeroday: 15, c_noclip: 15,
     c_shattercrown: 16, c_hollowred: 16, c_fruit: 17, c_aurorablades: 17, c_devhoodie: 18, c_trillioncrown: 18,
-    c_trillionwings: 18, c_pocketuniverse: 18
+    c_trillionwings: 18, c_pocketuniverse: 18, c_ratcrown: 5
   },
   pet: {
     p_dustbunny: 0, p_grub: 0, p_snail: 1, p_mouse: 1, p_mole: 2, p_beetle: 2, p_badger: 3, p_ferret: 3,
@@ -73,7 +76,7 @@ export const CLOTH_SLOTS = {
     c_dragonwings: 'back', c_paradoxhat: 'head', c_glitchshoes: 'feet', c_paradoxsuit: 'body',
     c_glitchkey: 'hands', c_zeroday: 'face', c_noclip: 'feet', c_shattercrown: 'head', c_hollowred: 'hands',
     c_fruit: 'neck', c_aurorablades: 'back', c_devhoodie: 'body', c_trillioncrown: 'head',
-    c_trillionwings: 'back', c_pocketuniverse: 'neck'
+    c_trillionwings: 'back', c_pocketuniverse: 'neck', c_ratcrown: 'head'
 };
 export const CLOTH_LUCK = {
     c_canary: 0.05, c_overalls: 0.1, c_goldvest: 0.06, c_goldpan: 0.1, c_kennel: 0.1, c_rookplate: 0.1,

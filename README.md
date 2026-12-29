@@ -1,6 +1,6 @@
 # Dirtillion website source mirror
 
-A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-28. Local files also add a server selector, a proxy for custom servers, and a small community server that you can put online for everyone.
+A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-29. Local files also add a server selector, a proxy for custom servers, and a small community server that you can put online for everyone.
 
 ## What is here
 
@@ -50,7 +50,7 @@ What it does:
 - Shared terrain and digging for all connected players
 - Player movement, names, and global chat
 - Shared world and guest profiles saved to disk, so they survive restarts and deploys when the data folder is on a persistent disk
-- All 211 standard tools, clothes, and pets in packs. Pack odds match the game, including luck from worn clothes and active lucky pets. Pack prices match the game, including clothing discounts.
+- All 228 standard tools, clothes, and pets in packs. Pack odds match the game, including luck from worn clothes and active lucky pets. Pack prices match the game, including clothing discounts.
 - Tools and clothes can be equipped and unequipped. Pets can be selected in the inventory.
 - Scrapping: scrap spare items for dirt, or use one spare item to help pay for a pack
 - Online player count
