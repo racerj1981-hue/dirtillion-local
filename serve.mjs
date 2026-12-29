@@ -11,7 +11,6 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.DIRTILLION_PORT || 8080);
 const SERVERS_FILE = path.resolve(ROOT, process.env.DIRTILLION_SERVERS || 'servers.json');
-const GAME_HTML = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const CONNECT_TIMEOUT_MS = 15000;
 const SERVER_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
@@ -250,14 +249,23 @@ function handleSelectServer(req, res) {
 }
 
 function serveGameHtml(req, res, server) {
+  let gameHtml;
+  try {
+    // Read the page per request so a running server picks up a mirror update.
+    gameHtml = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  } catch (error) {
+    console.error(`Cannot read index.html: ${error.message}`);
+    sendText(res, 500, 'Cannot read the game page.');
+    return;
+  }
   const boot = [
     `<script>window.__DT_SERVER__=${JSON.stringify(server.id)};</script>`,
     '<script src="/local/boot.js"></script>',
     '<script src="/local/ui.js" defer></script>',
   ].join('\n');
-  const html = GAME_HTML.includes('</head>')
-    ? GAME_HTML.replace('</head>', () => `${boot}\n</head>`)
-    : GAME_HTML;
+  const html = gameHtml.includes('</head>')
+    ? gameHtml.replace('</head>', () => `${boot}\n</head>`)
+    : gameHtml;
   const body = Buffer.from(html);
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
