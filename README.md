@@ -1,6 +1,6 @@
 # Dirtillion website source mirror
 
-A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-29. Local files add a bundled community server that starts automatically, a proxy for custom servers, and an optional server selector.
+A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-29. Local files add a proxy for the official servers, an optional server selector, and a bundled community server for offline or custom play.
 
 ## What is here
 
@@ -18,7 +18,7 @@ Query strings are omitted from local file names. All mirrored site files are oth
 
 ## What is not here
 
-The original TypeScript source, source maps, official server code, accounts, chat history, voice service, payments, and replay data are not published by the site and are not in this copy. The three JavaScript files are the site's minified bundles, not unminified source. The community server in `custom-server/` is a separate server built from the public game protocol. It is not the official Dirtillion server.
+The original TypeScript source, source maps, official server code, accounts, chat history, voice service, payments, and replay data are not published by the site and are not in this copy. The three JavaScript files are the site's minified bundles, not unminified source. The default copy uses the live official Dirtillion server. The community server in `custom-server/` is optional and separate. It is not the official Dirtillion server.
 
 The game, art, and audio belong to their respective authors. Sound credits are in `assets/sfx/LICENSES.md`.
 
@@ -32,18 +32,15 @@ This copy is tested with Bun. Node.js is not required.
 
 Open <http://127.0.0.1:8080/>. Set `DIRTILLION_PORT` to use another port, for example `DIRTILLION_PORT=8090 bun serve.mjs`.
 
-`serve.mjs` serves the mirrored files from this folder. It also:
+`serve.mjs` serves the mirrored files from this folder. By default, `servers.json` uses only the official Dirtillion server at `https://dirtillion.com`. The local copy passes the game's server routes through to it: WebSocket `/ws` and `/ws/<region>`, `/room`, `/api/*`, and `/replay/*`. The game page matches the live site, with no local server controls.
 
-- Starts the bundled community server at `http://127.0.0.1:9000/` because `servers.json` marks it `"autostart": true`. The game page and WebSocket traffic use that server by default.
-- Restarts the community server if it stops unexpectedly, and stops it cleanly (with a final save) when `serve.mjs` stops.
-- Passes the game's server routes through to the selected server: WebSocket `/ws` and `/ws/<region>`, `/room`, `/api/*`, and `/replay/*`.
-- Shows the server picker controls only when `servers.json` has more than one server. With the default single server, the game page matches the live site.
+The official server needs an internet connection. The **Servers** page at <http://127.0.0.1:8080/servers> is always available.
 
-No internet connection is needed for local play. If you add an `https://` server, `serve.mjs` proxies to it as before. The **Servers** page at <http://127.0.0.1:8080/servers> is always available.
+`serve.mjs` can also start the bundled community server when a server entry has `"autostart": true` and a local `http://` URL. It restarts the community server if it stops unexpectedly, and stops it cleanly (with a final save) when `serve.mjs` stops. With two or more configured servers, a **Servers** button and a **Change server** link appear.
 
 ## Community server
 
-`custom-server/server.mjs` is a small standalone server. It serves the game files and one shared world, so any player can open its URL in a browser and play. It needs Node.js 18 or later, or Bun. It has no npm dependencies.
+`custom-server/server.mjs` is an optional standalone server. It serves the game files and one shared world, so any player can open its URL in a browser and play. The default `servers.json` does not use it. To use it on your computer, add the community entry from [Custom servers](#custom-servers) to `servers.json`. It needs Node.js 18 or later, or Bun. It has no npm dependencies.
 
 What it does:
 
@@ -106,7 +103,7 @@ When run by `serve.mjs`, the child server gets HOST `127.0.0.1` and a random shu
 4. When the deploy finishes, copy the service URL, for example `https://dirtillion-racerj.onrender.com`. Open it to test. If Render says the name is taken, change `name:` in `render.yaml` to another name, push, and deploy again.
 5. Share the URL. Everyone can open it in a browser and play together. No local copy is needed.
 
-To make your local copy use this server instead of the bundled one, edit `servers.json` and set the community URL to your Render URL:
+To make your local copy use this hosted server instead of the official one, edit `servers.json` and set the community URL to your Render URL:
 
 ```json
 {
@@ -121,7 +118,7 @@ To make your local copy use this server instead of the bundled one, edit `server
 }
 ```
 
-Replace `https://dirtillion-racerj.onrender.com` with your real Render URL, remove `"autostart": true` (it is local-only), and restart `serve.mjs`. Each push to `main` deploys again. If you want both the local and online servers in the picker, add both entries and keep `"autostart": true` on the local one. With more than one entry, the **Servers** button appears again.
+Replace `https://dirtillion-racerj.onrender.com` with your real Render URL, and restart `serve.mjs`. Each push to `main` deploys again. If you want both the local community server and the online server in the picker, add both entries and keep `"autostart": true` on the local one. With more than one entry, the **Servers** button appears again.
 
 Render free plan notes:
 
@@ -163,19 +160,29 @@ The server writes `world.json` and `profiles.json` under `/var/data`. Render kee
 
 ## Custom servers
 
-The default `servers.json` uses only the bundled community server:
+The default `servers.json` uses only the official Dirtillion server:
 
 ```json
 {
-  "default": "community",
+  "default": "official",
   "servers": [
     {
-      "id": "community",
-      "name": "Community Server",
-      "url": "http://127.0.0.1:9000",
-      "autostart": true
+      "id": "official",
+      "name": "Official Dirtillion",
+      "url": "https://dirtillion.com"
     }
   ]
+}
+```
+
+To use the bundled community server on this computer, add its entry to the `servers` array and restart `serve.mjs`:
+
+```json
+{
+  "id": "community",
+  "name": "Community Server",
+  "url": "http://127.0.0.1:9000",
+  "autostart": true
 }
 ```
 
@@ -200,7 +207,7 @@ Server rules:
 - `autostart`: optional. When `true` and `url` is a local `http://` address (`127.0.0.1`, `localhost`, or `::1`) with no path, `serve.mjs` starts `custom-server/server.mjs` on that port with `HOST=127.0.0.1` and waits for `/healthz`. Other entries are ignored with a warning. The child is stopped when `serve.mjs` exits. If a community server already answers `/healthz` on that port, it is reused and not stopped by this process.
 - A custom server must speak Dirtillion's server protocol: WebSocket `/ws` and `/ws/<region>`, plus `/room`, `/api/*` and `/replay/*`. `custom-server/server.mjs` does this.
 - For `https://` servers, the TLS certificate must be trusted by your runtime. Plain `http://` works for local servers.
-- An official server entry is not included by default. If you want to play on `https://dirtillion.com`, add it yourself as an entry named `official` with that URL.
+- The official server is included by default. Remove it if you want to use only custom servers.
 
 Login tokens are stored separately for each server id. A game page keeps using the server that loaded it, even if another tab changes the selection. A custom server cannot read the token from another server. The token name in the client stays `dt.token`.
 
@@ -208,4 +215,4 @@ Advanced settings:
 
 - `DIRTILLION_SERVERS`: path to another server list file. Default: `servers.json`.
 - `DIRTILLION_DEFAULT_SERVER`: id to use when no server cookie is set. This overrides `default` in the file.
-- `DIRTILLION_PORT`: local website port. Default: `8080`. The bundled community server port comes from its URL in `servers.json` (default `9000`).
+- `DIRTILLION_PORT`: local website port. Default: `8080`. The bundled community server port comes from its URL in `servers.json` (default `9000` when added with `autostart`).

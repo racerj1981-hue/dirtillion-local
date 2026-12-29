@@ -151,7 +151,7 @@ try {
 
 // ----- bundled server management -------------------------------------------
 // A server entry with "autostart": true is started with serve.mjs when its URL
-// is a local http:// address. The bundled community server is used by default.
+// is a local http:// address. The default server list uses the official server.
 
 const managedServers = new Map();
 let stoppingSite = false;
