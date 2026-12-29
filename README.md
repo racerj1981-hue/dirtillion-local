@@ -49,7 +49,7 @@ What it does:
 
 - Shared terrain and digging for all connected players
 - Player movement, names, and global chat
-- Guest profiles that stay while the server runs
+- Shared world and guest profiles saved to disk, so they survive restarts and deploys when the data folder is on a persistent disk
 - All 211 standard tools, clothes, and pets in packs. Pack odds match the game, including luck from worn clothes and active lucky pets. Pack prices match the game, including clothing discounts.
 - Tools and clothes can be equipped and unequipped. Pets can be selected in the inventory.
 - Scrapping: scrap spare items for dirt, or use one spare item to help pay for a pack
@@ -62,7 +62,9 @@ What it does not do:
 - Extra dirt yield, multi-block hits, crit, echo, set bonuses, pet digging, and pet bag size are not applied by the server.
 - Pets can be selected in the inventory. Active pets add their luck to pack odds, but they do not appear or dig in the world.
 - Chat is Global only. Messages typed in the Guild and Friends tabs are ignored.
-- All data (world, names, items, tokens) is in memory. It resets when the server stops, sleeps, or deploys again. It can reset if the server process restarts.
+- World and guest profiles are saved every 2 seconds after changes and on a normal stop. A crash, forced kill, or power loss can lose the last few seconds of changes.
+- Saved data lives in `data/` by default, or in `DATA_DIR`. On Render without a persistent disk, this folder is temporary: sleeping, restarts, and deploys clear the saved world and guest profiles.
+- Run one server instance per data folder. Two servers on the same folder can overwrite each other's saves. On Render, a persistent disk can attach to only one instance.
 - No chat moderation
 
 ### Test it on your computer
@@ -71,7 +73,15 @@ What it does not do:
 bun custom-server/server.mjs
 ```
 
-Open <http://127.0.0.1:9000/>. The community server reads `PORT` (default `9000`) and `HOST` (default `0.0.0.0`). Health check: <http://127.0.0.1:9000/healthz>. With Node.js, run `node custom-server/server.mjs` instead.
+Open <http://127.0.0.1:9000/>. The community server reads:
+
+- `PORT` (default `9000`) and `HOST` (default `0.0.0.0`)
+- `DATA_DIR` (default `data/` in the project folder): folder for `world.json` and `profiles.json`
+- `SAVE_DELAY_MS` (default `2000`): wait time in milliseconds before a save after a change
+
+Health check: <http://127.0.0.1:9000/healthz>. With Node.js, run `node custom-server/server.mjs` instead.
+
+The server creates `DATA_DIR` and saves the shared world (`world.json`) and guest profiles (`profiles.json`) there. Stop and start the server to keep them. Delete the folder contents, or set `DATA_DIR` to another folder, to start with fresh data. The default `data/` folder is ignored by git. If the folder cannot be created, the server still runs, but it logs a warning and does not save.
 
 ### Put it online with Render (free plan)
 
@@ -108,7 +118,38 @@ Render free plan notes:
 - A free web service sleeps after 15 minutes with no HTTP requests or WebSocket messages. The next visitor waits about one minute while it starts. Render shows a loading page during this time.
 - The game sends a WebSocket message every 15 seconds while a player has it open in a visible browser tab. Render counts these messages as traffic, so the server stays awake while at least one player has the game open. It sleeps about 15 minutes after the last player leaves.
 - Free services share 750 instance hours each month in a Render workspace. A free service that stays awake all month uses most of these hours. Render can also restart free services at any time. For guaranteed always-on hosting, change `plan: free` in `render.yaml` to `plan: starter` (about $7 per month).
-- Sleeping, restarts, and deploys clear the in-memory world and guest profiles.
+- Without a persistent disk, sleeping, restarts, and deploys clear the saved world and guest profiles, because the default `data/` folder is temporary on the free plan.
+
+### Keep the world and guest profiles on Render (persistent disk)
+
+Render persistent disks need a paid instance type (Starter or higher) and cost $0.25 per GB each month. The free plan cannot attach a disk.
+
+1. Change the service to a paid instance type: change `plan: free` to `plan: starter` in `render.yaml`, push, and deploy. Or change the instance type in the Render Dashboard.
+2. Add a persistent disk to the service in the Render Dashboard: name `dirtillion-data`, mount path `/var/data`, size `1` GB.
+3. Add an environment variable `DATA_DIR` with value `/var/data`.
+4. Deploy again.
+
+Or use this Blueprint:
+
+```yaml
+services:
+  - type: web
+    name: dirtillion-racerj
+    runtime: node
+    plan: starter
+    buildCommand: echo "No dependencies to install"
+    startCommand: node custom-server/server.mjs
+    healthCheckPath: /healthz
+    disk:
+      name: dirtillion-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+```
+
+The server writes `world.json` and `profiles.json` under `/var/data`. Render keeps this disk across restarts and deploys. If the disk is missing or not writable, the server logs a warning and runs without saving. To start with a fresh world, delete the files in the disk folder (or remove the disk).
 
 ## Custom servers
 

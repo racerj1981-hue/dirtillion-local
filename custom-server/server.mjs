@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -39,6 +39,12 @@ const MAX_HITS_PER_SECOND = 40;
 const MAX_CHAT = 200;
 const MAX_PROFILES = 5000;
 const WORLD_DIRT_TOTAL = 1_000_000_000_000;
+const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
+const WORLD_FILE = path.join(DATA_DIR, 'world.json');
+const PROFILES_FILE = path.join(DATA_DIR, 'profiles.json');
+const SAVE_DELAY_MS = Math.max(50, Number(process.env.SAVE_DELAY_MS) || 2000);
+const STORE_VERSION = 1;
+const MAX_PROFILE_ID = 2_000_000_000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -99,14 +105,19 @@ function setDirt(x, y, value) {
   const cx = Math.floor(x / CHUNK);
   const cy = Math.floor(y / CHUNK);
   const key = cy * LN + cx;
+  const index = (y - cy * CHUNK) * CHUNK + (x - cx * CHUNK);
+  const byte = index >> 3;
+  const mask = 1 << (index & 7);
+  const before = ((modifiedChunks.get(key) || baseChunk(cy))[byte] & mask) !== 0;
+  if (before === Boolean(value)) return;
   let bits = modifiedChunks.get(key);
   if (!bits) {
     bits = Buffer.from(baseChunk(cy));
     modifiedChunks.set(key, bits);
   }
-  const index = (y - cy * CHUNK) * CHUNK + (x - cx * CHUNK);
-  if (value) bits[index >> 3] |= 1 << (index & 7);
-  else bits[index >> 3] &= ~(1 << (index & 7));
+  if (value) bits[byte] |= mask;
+  else bits[byte] &= ~mask;
+  markWorldDirty();
 }
 
 function chunkBits(cx, cy) {
@@ -126,11 +137,247 @@ const players = new Map();
 const sockets = new Set();
 let nextId = 10000;
 
+// ----- saved data -----------------------------------------------------------
+
+let storeReady = false;
+let worldDirty = false;
+let profilesDirty = false;
+let saveTimer = null;
+let saveRunning = false;
+let saveWaiting = false;
+let savePromise = null;
+let shuttingDown = false;
+
+function markWorldDirty() {
+  worldDirty = true;
+  scheduleSave();
+}
+
+function markProfilesDirty() {
+  profilesDirty = true;
+  scheduleSave();
+}
+
+function scheduleSave() {
+  if (!storeReady || saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    void flushSave();
+  }, SAVE_DELAY_MS);
+  if (saveTimer.unref) saveTimer.unref();
+}
+
+async function writeJsonAtomic(file, value) {
+  const temp = `${file}.${process.pid}.tmp`;
+  await writeFile(temp, JSON.stringify(value), { encoding: 'utf8', mode: 0o600 });
+  await rename(temp, file);
+}
+
+async function flushSave() {
+  if (!storeReady) return;
+  if (saveRunning) {
+    saveWaiting = true;
+    return savePromise;
+  }
+  saveRunning = true;
+  savePromise = (async () => {
+    do {
+      saveWaiting = false;
+      const saveWorld = worldDirty;
+      const saveProfiles = profilesDirty;
+      worldDirty = false;
+      profilesDirty = false;
+      if (!saveWorld && !saveProfiles) continue;
+      try {
+        if (saveWorld) {
+          const chunks = [...modifiedChunks].map(([key, bits]) => [key, bits.toString('base64')]);
+          await writeJsonAtomic(WORLD_FILE, { version: STORE_VERSION, chunks });
+        }
+        if (saveProfiles) {
+          await writeJsonAtomic(PROFILES_FILE, {
+            version: STORE_VERSION,
+            nextId,
+            profiles: [...profiles.values()],
+          });
+        }
+      } catch (error) {
+        console.error(`[store] save failed: ${error.message}`);
+        if (saveWorld) worldDirty = true;
+        if (saveProfiles) profilesDirty = true;
+        break;
+      }
+    } while (saveWaiting || worldDirty || profilesDirty);
+  })();
+  try {
+    await savePromise;
+  } finally {
+    saveRunning = false;
+    savePromise = null;
+  }
+  if ((worldDirty || profilesDirty) && !saveTimer) scheduleSave();
+}
+
+function plainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function safeCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function sanitizeProfile(raw) {
+  if (!plainObject(raw)) return null;
+  const token = typeof raw.token === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(raw.token) ? raw.token : '';
+  const id = Number.isSafeInteger(raw.id) && raw.id >= 10000 && raw.id <= MAX_PROFILE_ID ? raw.id : 0;
+  if (!token || !id) return null;
+
+  const items = {};
+  if (plainObject(raw.items)) {
+    for (const [itemId, count] of Object.entries(raw.items)) {
+      if (Object.hasOwn(ITEM_SCRAP_RARITY, itemId) && Number.isSafeInteger(count) && count > 0) items[itemId] = count;
+    }
+  }
+  const tool = typeof raw.tool === 'string' && raw.tool.startsWith('t_') && items[raw.tool] > 0 ? raw.tool : null;
+  const worn = {};
+  if (plainObject(raw.worn)) {
+    for (const [slot, itemId] of Object.entries(raw.worn)) {
+      if (typeof itemId === 'string' && CLOTH_SLOTS[itemId] === slot && items[itemId] > 0) worn[slot] = itemId;
+    }
+  }
+  const active = [];
+  if (Array.isArray(raw.active)) {
+    for (const itemId of raw.active) {
+      if (typeof itemId === 'string' && itemId.startsWith('p_') && items[itemId] > 0 && !active.includes(itemId) && active.length < MAX_ACTIVE_PETS) active.push(itemId);
+    }
+  }
+  const dug = {};
+  if (plainObject(raw.dug)) {
+    for (const [itemId, value] of Object.entries(raw.dug)) {
+      if (Object.hasOwn(ITEM_SCRAP_RARITY, itemId) && Number.isFinite(value)) dug[itemId] = value;
+    }
+  }
+  const rawName = typeof raw.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) : '';
+  const cc = typeof raw.cc === 'string' ? raw.cc.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 16) : '';
+  return {
+    id,
+    token,
+    name: rawName || `Guest${id}*`,
+    cc,
+    dirt: safeCount(raw.dirt),
+    life: safeCount(raw.life),
+    broken: safeCount(raw.broken),
+    items,
+    tool,
+    worn,
+    active,
+    petStore: safeCount(raw.petStore),
+    opened: safeCount(raw.opened),
+    dug,
+    x: Number.isFinite(raw.x) ? raw.x : SPAWN_X,
+    y: Number.isFinite(raw.y) ? raw.y : SPAWN_Y,
+  };
+}
+
+async function quarantineFile(file) {
+  const backup = `${file}.corrupt-${Date.now()}`;
+  try {
+    await rename(file, backup);
+    console.error(`[store] moved bad file to ${backup}`);
+  } catch (error) {
+    console.error(`[store] cannot move bad file ${path.basename(file)}: ${error.message}`);
+  }
+}
+
+async function readStoreFile(file, key) {
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error(`[store] cannot read ${path.basename(file)}: ${error.message}`);
+    return null;
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    console.error(`[store] ${path.basename(file)} is not valid JSON: ${error.message}`);
+    await quarantineFile(file);
+    return null;
+  }
+  if (!plainObject(data) || data.version !== STORE_VERSION || !Array.isArray(data[key])) {
+    console.error(`[store] ${path.basename(file)} has an unknown format.`);
+    await quarantineFile(file);
+    return null;
+  }
+  return data;
+}
+
+async function loadWorld() {
+  const data = await readStoreFile(WORLD_FILE, 'chunks');
+  if (!data) return;
+  let loaded = 0;
+  let skipped = 0;
+  for (const entry of data.chunks) {
+    if (!Array.isArray(entry) || entry.length !== 2) { skipped++; continue; }
+    const [key, encoded] = entry;
+    if (!Number.isSafeInteger(key) || key < 0) { skipped++; continue; }
+    const cx = key % LN;
+    const cy = Math.floor(key / LN);
+    if (cx < 0 || cx >= CHUNKS_X || cy < 0 || cy >= CHUNKS_Y) { skipped++; continue; }
+    if (typeof encoded !== 'string' || encoded.length !== 172) { skipped++; continue; }
+    const bits = Buffer.from(encoded, 'base64');
+    if (bits.length !== 128 || bits.toString('base64') !== encoded) { skipped++; continue; }
+    modifiedChunks.set(key, bits);
+    loaded++;
+  }
+  console.log(`[store] loaded ${loaded} world chunks` + (skipped ? `, skipped ${skipped} bad entries` : ''));
+}
+
+async function loadProfiles() {
+  const data = await readStoreFile(PROFILES_FILE, 'profiles');
+  if (!data) return;
+  const seenIds = new Set();
+  let loaded = 0;
+  let skipped = 0;
+  for (const raw of data.profiles) {
+    const profile = sanitizeProfile(raw);
+    if (!profile || profiles.has(profile.token) || seenIds.has(profile.id)) { skipped++; continue; }
+    profiles.set(profile.token, profile);
+    seenIds.add(profile.id);
+    if (profile.id >= nextId) nextId = profile.id + 1;
+    loaded++;
+  }
+  if (Number.isSafeInteger(data.nextId) && data.nextId > nextId && data.nextId <= MAX_PROFILE_ID) nextId = data.nextId;
+  while (profiles.size > MAX_PROFILES) {
+    const oldest = profiles.values().next().value;
+    profiles.delete(oldest.token);
+  }
+  console.log(`[store] loaded ${loaded} guest profiles` + (skipped ? `, skipped ${skipped} bad entries` : ''));
+}
+
+async function initStore() {
+  try {
+    await mkdir(DATA_DIR, { recursive: true });
+  } catch (error) {
+    console.error(`[store] cannot create data folder ${DATA_DIR}: ${error.message}. World and profiles will not be saved.`);
+    return;
+  }
+  storeReady = true;
+  await loadWorld();
+  await loadProfiles();
+  console.log(`[store] data folder: ${DATA_DIR}`);
+}
+
 function pruneProfiles() {
+  let removed = false;
   for (const [token, profile] of profiles) {
     if (profiles.size <= MAX_PROFILES) break;
-    if (!players.has(profile.id)) profiles.delete(token);
+    if (!players.has(profile.id)) {
+      profiles.delete(token);
+      removed = true;
+    }
   }
+  if (removed) markProfilesDirty();
 }
 
 function makeName() {
@@ -633,6 +880,7 @@ function handleHello(conn, msg) {
     conn.goSent = true;
     const fresh = createProfile();
     profiles.set(fresh.token, fresh);
+    markProfilesDirty();
     if (profiles.size > MAX_PROFILES) pruneProfiles();
     sendJson(conn, { t: 'go', r: 1, token: fresh.token });
     return;
@@ -650,8 +898,11 @@ function movePlayer(conn, fields) {
   conn.vy = clampNumber(vy, -5000, 5000, 0);
   conn.f = f < 0 ? -1 : 1;
   conn.a = Math.trunc(a) & 0xffff;
-  conn.profile.x = conn.x;
-  conn.profile.y = conn.y;
+  if (conn.profile.x !== conn.x || conn.profile.y !== conn.y) {
+    conn.profile.x = conn.x;
+    conn.profile.y = conn.y;
+    markProfilesDirty();
+  }
 }
 
 function handleMove(conn, msg) {
@@ -725,6 +976,7 @@ function handleHit(conn, msg) {
   profile.dirt += 1;
   profile.broken += 1;
   profile.life = profile.broken;
+  markProfilesDirty();
   broadcast({ t: 'op', o: [{ c: [x, y] }], by: conn.id });
   sendJson(conn, { t: 'gain', n: 1, d: profile.dirt, l: profile.life, b: 1, x, y });
 }
@@ -777,6 +1029,7 @@ function handleScrap(conn, msg) {
   }
   removeItems(profile, id, count);
   profile.dirt += scrapValue(id) * count;
+  markProfilesDirty();
   sendMe(conn, { dirt: profile.dirt, items: profile.items });
 }
 
@@ -800,6 +1053,7 @@ function handleScraps(conn, msg) {
   }
   for (const [id, count] of plan) removeItems(profile, id, count);
   profile.dirt += dirt;
+  markProfilesDirty();
   sendMe(conn, { dirt: profile.dirt, items: profile.items });
 }
 
@@ -837,6 +1091,7 @@ function handleBuy(conn, msg) {
   const isNew = !(profile.items[item] > 0);
   profile.items[item] = (profile.items[item] || 0) + 1;
   profile.opened += 1;
+  markProfilesDirty();
   sendJson(conn, {
     t: 'got', c: type, k: tier, id: item, d: profile.dirt, isNew, sc: 0,
   });
@@ -849,6 +1104,7 @@ function handleEquip(conn, msg) {
   if (id === null || id === undefined) {
     if (profile.tool === null) return;
     profile.tool = null;
+    markProfilesDirty();
     sendJson(conn, { t: 'me', me: { tool: null } });
     broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
     return;
@@ -856,6 +1112,7 @@ function handleEquip(conn, msg) {
   if (typeof id !== 'string' || !(profile.items[id] > 0)) return;
   if (id.startsWith('t_')) {
     profile.tool = profile.tool === id ? null : id;
+    markProfilesDirty();
     sendJson(conn, { t: 'me', me: { tool: profile.tool } });
     broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
     return;
@@ -866,6 +1123,7 @@ function handleEquip(conn, msg) {
     if (worn[slot] === id) delete worn[slot];
     else worn[slot] = id;
     profile.worn = worn;
+    markProfilesDirty();
     // Include tool so the client clears its equip lock and can dig right away.
     sendJson(conn, { t: 'me', me: { tool: profile.tool, worn } });
     broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
@@ -878,7 +1136,11 @@ function handlePets(conn, msg) {
   const list = Array.isArray(msg.a)
     ? msg.a.filter((id, index, arr) => typeof id === 'string' && id.startsWith('p_') && profile.items[id] > 0 && arr.indexOf(id) === index).slice(0, MAX_ACTIVE_PETS)
     : [];
-  profile.active = list;
+  const changed = list.length !== profile.active.length || list.some((id, index) => profile.active[index] !== id);
+  if (changed) {
+    profile.active = list;
+    markProfilesDirty();
+  }
   sendJson(conn, { t: 'me', me: { active: list } });
   broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
 }
@@ -936,6 +1198,7 @@ function cleanup(conn) {
   if (conn.id && players.get(conn.id) === conn) {
     conn.profile.x = conn.x;
     conn.profile.y = conn.y;
+    markProfilesDirty();
     players.delete(conn.id);
     console.log(`${conn.name} left (${onlineCount()} online)`);
     broadcast({ t: 'pl', i: [conn.id] });
@@ -1033,15 +1296,31 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
+await initStore();
+
 server.listen(PORT, HOST, () => {
   console.log(`Dirtillion community server: http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}/`);
   console.log('WebSocket: /ws, /ws/<region> | Health: /healthz');
+  console.log(`Save folder: ${storeReady ? DATA_DIR : 'off (data is not saved)'}`);
 });
 
-function shutdown() {
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   for (const conn of [...sockets]) closeSocket(conn, 1001, 'Server shutting down');
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 1500).unref();
+  server.close();
+  const force = setTimeout(() => process.exit(1), 10000);
+  if (force.unref) force.unref();
+  if (storeReady) {
+    worldDirty = true;
+    profilesDirty = true;
+    await flushSave();
+  }
+  process.exit(worldDirty || profilesDirty ? 1 : 0);
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
