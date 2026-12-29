@@ -32,7 +32,8 @@ const CHUNKS_Y = Math.ceil(WORLD_H / CHUNK);
 const SPAWN_X = 500_000 * CHUNK;
 const SPAWN_Y = SURFACE_Y * CHUNK;
 const MAX_MESSAGE = 256 * 1024;
-const MAX_CHUNKS_PER_VIEW = 64;
+const MAX_VIEW_CHUNKS = 1024;
+const VIEW_BATCH_CHUNKS = 256;
 const REACH_CELLS = 256;
 const MAX_HITS_PER_SECOND = 40;
 const MAX_CHAT = 200;
@@ -686,17 +687,21 @@ function handleView(conn, msg) {
   x1 = Math.max(0, Math.min(CHUNKS_X - 1, x1));
   y0 = Math.max(0, Math.min(CHUNKS_Y - 1, y0));
   y1 = Math.max(0, Math.min(CHUNKS_Y - 1, y1));
-  if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_CHUNKS_PER_VIEW) {
-    x1 = Math.min(x1, x0 + 7);
-    y1 = Math.min(y1, y0 + 7);
-  }
-  const k = [];
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_VIEW_CHUNKS) return;
+  // Send the full requested rectangle in batches. The client keeps the view
+  // rectangle from each reply, so every reply must carry the full rectangle.
+  const v = [x0, y0, x1, y1];
+  let k = [];
   for (let cy = y0; cy <= y1; cy++) {
     for (let cx = x0; cx <= x1; cx++) {
       k.push(cy * LN + cx, chunkBits(cx, cy).toString('base64'));
+      if (k.length >= VIEW_BATCH_CHUNKS * 2) {
+        sendJson(conn, { t: 'ch', k, v });
+        k = [];
+      }
     }
   }
-  sendJson(conn, { t: 'ch', k, v: [x0, y0, x1, y1] });
+  if (k.length) sendJson(conn, { t: 'ch', k, v });
 }
 
 function handleHit(conn, msg) {
@@ -825,12 +830,13 @@ function handleBuy(conn, msg) {
   if (!item) return;
   if (scrapId) removeItems(profile, scrapId, 1);
   profile.dirt += scrapCredit - cost;
+  // When an item paid for the pack, send the inventory after removing that
+  // item but before adding the new item. The client's "got" handler adds the
+  // new item itself when sc is 0.
+  if (scrapId) sendMe(conn, { dirt: profile.dirt, items: profile.items });
   const isNew = !(profile.items[item] > 0);
   profile.items[item] = (profile.items[item] || 0) + 1;
   profile.opened += 1;
-  // Send the authoritative inventory before the pack result, so the pack
-  // screen shows counts after the scrap item is gone.
-  if (scrapId) sendMe(conn, { dirt: profile.dirt, items: profile.items });
   sendJson(conn, {
     t: 'got', c: type, k: tier, id: item, d: profile.dirt, isNew, sc: 0,
   });
