@@ -1,6 +1,8 @@
 # Dirtillion website source mirror
 
-A local copy of the public browser files from <https://dirtillion.com/>, fetched on 2026-12-29. It runs the real game files unchanged and connects to the real official Dirtillion server for everything: the game, accounts, chat, friends, shop, and replays.
+A local copy of the public browser files from <https://dirtillion.com/>, fetched on 2026-12-29. It runs the real game and connects to the real official Dirtillion server for everything: the game, accounts, chat, friends, shop, and replays.
+
+The local copy stays on the latest game version. When the official site updates, a normal reload of the local page loads the new version at once.
 
 ## What is here
 
@@ -10,9 +12,17 @@ A local copy of the public browser files from <https://dirtillion.com/>, fetched
 - `assets/music/theme.mp3` and `assets/sfx/` (manifest, credits, and all 210 sound files)
 - 257 country and region flags in `flags/`
 - `mirror-manifest.json` — source URL, size, and SHA-256 for every mirrored site file
-- `serve.mjs` — a small local web server that serves the mirror and passes backend traffic to the official server
+- `serve.mjs` — a small local web server that serves the site and passes all game traffic to the official server
+- `sync.mjs` — refreshes the mirror files from the live site
 
-All mirrored site files are byte-identical to the live site. `serve.mjs` adds no scripts, styles, or controls to the game page. It serves the same HTML, JavaScript, and CSS that <https://dirtillion.com/> serves.
+All mirrored site files are byte-identical to the live site when synced. `serve.mjs` adds no scripts, styles, or controls to the game page.
+
+## How updates work
+
+- Website files (HTML, CSS, JavaScript, images, sounds, flags) come from <https://dirtillion.com/> first and go to your browser unchanged. The page always gets the current live version, even when the game updates during a session.
+- If the live site cannot be reached, `serve.mjs` serves the last saved copy from this folder.
+- On start, `serve.mjs` checks all live files and updates the mirrored files and `mirror-manifest.json` where they changed. While it runs, every 15 minutes it checks the live home page; when the game changed, it refreshes the full mirror. A sync that runs while the site is being updated stops without saving a mixed version and tries again later.
+- To update the folder by hand, run `bun sync.mjs`. It checks every live file.
 
 ## What is not here
 
@@ -30,7 +40,7 @@ This copy is tested with Bun. Node.js is not required.
 
 Open <http://127.0.0.1:8080/>. Set `DIRTILLION_PORT` to use another port, for example `DIRTILLION_PORT=8090 bun serve.mjs`.
 
-The local copy needs an internet connection. `serve.mjs` serves the mirrored files from this folder and passes these routes to `https://dirtillion.com`:
+The local copy needs an internet connection to play. `serve.mjs` passes these routes to `https://dirtillion.com`:
 
 - WebSocket `/ws` and `/ws/<region>`
 - `/room`
@@ -48,6 +58,7 @@ Because the page is loaded from `http://127.0.0.1:8080/`, the browser keeps the 
 
 ## Limits
 
-- Accounts, sign-in, password reset, chat, friends, guilds, trades, voice chat, shop payments, and replays all use the real official server, so they need internet access and follow that server's rules and availability.
-- The local folder only serves files that exist in the mirror. Paths that are not part of the public site, such as `/servers` or project files, return 404 like they do on the live site.
+- Accounts, sign-in, password reset, chat, friends, guilds, trades, shop payments, and replays all use the real official server, so they need internet access and follow that server's rules and availability.
+- While the live site is reachable, paths that are not part of the public site return the same 404 as the live site. Local project files such as `serve.mjs` and `.git` are never served.
+- If the live site cannot be reached, only the files saved in this folder are available, and the game cannot connect until the internet connection returns.
 - The game opens Xsolla in an iframe for shop payments, the same as the live site. Your browser must allow third-party frames from `secure.xsolla.com` for payments to work.

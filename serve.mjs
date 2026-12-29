@@ -5,49 +5,32 @@ import { connect as netConnect, isIP } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncMirror, ORIGIN, MIME, CORE } from './sync.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HOST = process.env.DIRTILLION_HOST || '127.0.0.1';
 const PORT = Number(process.env.DIRTILLION_PORT || 8080);
 const CONNECT_TIMEOUT_MS = 15000;
+const MIRROR_REFRESH_MS = 15 * 60 * 1000;
 
-// All game, account, shop, chat, and replay traffic goes to the real server.
-const UPSTREAM = new URL('https://dirtillion.com');
+// All website and game traffic goes to the real server.
+const UPSTREAM = new URL(ORIGIN);
 const UPSTREAM_HOSTNAME = UPSTREAM.hostname;
 const UPSTREAM_PORT = 443;
 const UPSTREAM_HOST_HEADER = UPSTREAM.host;
 const UPSTREAM_ORIGIN = UPSTREAM.origin;
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json',
-  '.txt': 'text/plain; charset=utf-8',
-  '.md': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.ttf': 'font/ttf',
-  '.mp3': 'audio/mpeg',
-};
-
-// Only routes and files that the live site serves are available.
-// This keeps project files such as .git, mirror-manifest.json, and serve.mjs private.
+// These routes and files exist in the local mirror. They are used when the live site
+// cannot be reached. This keeps project files such as .git, mirror-manifest.json,
+// serve.mjs, and sync.mjs private.
 const PAGE_ROUTES = new Map([
   ['/', 'index.html'],
   ['/index.html', 'index.html'],
   ['/about', 'about/index.html'],
 ]);
-const STATIC_FILES = new Set([
-  '/style.css',
-  '/main.js',
-  '/spritework.js',
-  '/voice.js',
-  '/manifest.webmanifest',
-  '/robots.txt',
-]);
+const STATIC_FILES = new Set(
+  CORE.filter(([file]) => !file.endsWith('.html')).map(([file]) => `/${file}`),
+);
 
 function resolveLocalFile(pathname) {
   if (PAGE_ROUTES.has(pathname)) return path.join(ROOT, PAGE_ROUTES.get(pathname));
@@ -67,6 +50,20 @@ const REQUEST_HEADERS_TO_STRIP = new Set([
   'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto',
   'x-real-ip', 'cf-connecting-ip', 'cf-ipcountry', 'true-client-ip',
 ]);
+const RESPONSE_HEADERS_TO_STRIP = new Set([
+  'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+  'te', 'trailer', 'transfer-encoding', 'upgrade', 'alt-svc', 'set-cookie',
+  'nel', 'report-to',
+]);
+
+function upstreamHeaders(req) {
+  const headers = { ...req.headers };
+  for (const name of REQUEST_HEADERS_TO_STRIP) delete headers[name];
+  headers.host = UPSTREAM_HOST_HEADER;
+  if (headers.origin) headers.origin = UPSTREAM_ORIGIN;
+  if (headers.referer) headers.referer = `${UPSTREAM_ORIGIN}/`;
+  return headers;
+}
 
 function isBackendPath(pathname) {
   return pathname === '/room'
@@ -98,18 +95,12 @@ function rejectWebSocket(socket, status, statusText, body) {
 }
 
 function proxyHttp(req, res, url) {
-  const headers = { ...req.headers };
-  for (const name of REQUEST_HEADERS_TO_STRIP) delete headers[name];
-  headers.host = UPSTREAM_HOST_HEADER;
-  if (headers.origin) headers.origin = UPSTREAM_ORIGIN;
-  if (headers.referer) headers.referer = `${UPSTREAM_ORIGIN}/`;
-
   const options = {
     hostname: UPSTREAM_HOSTNAME,
     port: UPSTREAM_PORT,
     method: req.method,
     path: url.pathname + url.search,
-    headers,
+    headers: upstreamHeaders(req),
   };
   if (!isIP(UPSTREAM_HOSTNAME)) options.servername = UPSTREAM_HOSTNAME;
 
@@ -133,6 +124,83 @@ function proxyHttp(req, res, url) {
   });
   req.on('aborted', () => upstreamReq.destroy());
   req.pipe(upstreamReq);
+}
+
+// Serve website files from the live site first, so the page always runs the current
+// game version. If the live site cannot be reached, onUnreachable serves the saved copy.
+function proxyStatic(req, res, url, onUnreachable) {
+  const options = {
+    hostname: UPSTREAM_HOSTNAME,
+    port: UPSTREAM_PORT,
+    method: req.method,
+    path: url.pathname + url.search,
+    headers: upstreamHeaders(req),
+  };
+  if (!isIP(UPSTREAM_HOSTNAME)) options.servername = UPSTREAM_HOSTNAME;
+
+  let gotResponse = false;
+  const upstreamReq = httpsRequest(options, (upstreamRes) => {
+    gotResponse = true;
+    const headers = { ...upstreamRes.headers };
+    for (const name of RESPONSE_HEADERS_TO_STRIP) delete headers[name];
+    res.writeHead(upstreamRes.statusCode || 502, headers);
+    if (req.method === 'HEAD') {
+      upstreamRes.resume();
+      res.end();
+      return;
+    }
+    upstreamRes.on('error', () => res.destroy());
+    upstreamRes.pipe(res);
+  });
+
+  upstreamReq.setTimeout(CONNECT_TIMEOUT_MS, () => {
+    upstreamReq.destroy(new Error('upstream timeout'));
+  });
+  upstreamReq.on('error', (error) => {
+    if (gotResponse) {
+      if (!res.destroyed) res.destroy();
+      return;
+    }
+    if (res.destroyed) return;
+    console.error(`[site] ${req.method} ${url.pathname}: ${error.message}`);
+    onUnreachable();
+  });
+  res.on('close', () => {
+    if (!res.writableEnded) upstreamReq.destroy();
+  });
+  req.on('aborted', () => upstreamReq.destroy());
+  req.pipe(upstreamReq);
+}
+
+async function serveLocalMirror(req, res, pathname) {
+  const unavailable = 'The Dirtillion server is not reachable and this file is not in the local mirror.';
+  const filePath = resolveLocalFile(pathname);
+  if (!filePath) {
+    sendText(res, 502, unavailable);
+    return;
+  }
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch {
+    sendText(res, 502, unavailable);
+    return;
+  }
+  if (!info.isFile()) {
+    sendText(res, 502, unavailable);
+    return;
+  }
+  res.writeHead(200, {
+    'content-type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+    'content-length': info.size,
+    'cache-control': 'no-cache',
+    'x-content-type-options': 'nosniff',
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
 }
 
 function proxyWebSocket(req, clientSocket, head) {
@@ -310,35 +378,13 @@ async function handleHttp(req, res) {
     return;
   }
 
-  const filePath = resolveLocalFile(pathname);
-  if (!filePath) {
-    sendText(res, 404, 'Not found');
-    return;
-  }
-
-  let info;
-  try {
-    info = await stat(filePath);
-  } catch {
-    sendText(res, 404, 'Not found');
-    return;
-  }
-  if (!info.isFile()) {
-    sendText(res, 404, 'Not found');
-    return;
-  }
-
-  res.writeHead(200, {
-    'content-type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-    'content-length': info.size,
-    'cache-control': 'no-cache',
-    'x-content-type-options': 'nosniff',
+  proxyStatic(req, res, url, () => {
+    serveLocalMirror(req, res, pathname).catch((error) => {
+      console.error('[mirror]', error.message);
+      if (!res.headersSent) sendText(res, 502, 'The Dirtillion server is not reachable.');
+      else res.destroy();
+    });
   });
-  if (req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
 }
 
 const server = createHttpServer((req, res) => {
@@ -368,9 +414,30 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
+let syncing = false;
+async function refreshMirror(quick) {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const report = await syncMirror({ quick });
+    const changes = [...report.added, ...report.updated, ...report.removed];
+    if (changes.length) console.log(`[sync] mirror updated (${changes.length}): ${changes.join(', ')}`);
+    if (report.failed.length) {
+      const names = report.failed.slice(0, 5).map((item) => item.file).join(', ');
+      console.error(`[sync] ${report.failed.length} file(s) could not be refreshed: ${names}`);
+    }
+  } catch (error) {
+    console.error(`[sync] ${error?.message || error}`);
+  } finally {
+    syncing = false;
+  }
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`Dirtillion local copy: http://${HOST}:${PORT}/`);
-  console.log(`Game server: ${UPSTREAM_ORIGIN} (official)`);
+  console.log(`Website and game server: ${UPSTREAM_ORIGIN} (official, live)`);
+  refreshMirror(false);
+  setInterval(() => refreshMirror(true), MIRROR_REFRESH_MS).unref();
 });
 
 let closing = false;

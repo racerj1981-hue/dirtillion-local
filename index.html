@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dirtillion">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/style.css?v=505a6a07d9">
+<link rel="stylesheet" href="/style.css?v=6766008423">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -58,7 +58,6 @@
   <div id="chat-log"></div>
   <div id="chat-bar"><div id="chat-sug"></div><div id="chat-ch"><button type="button" class="btn tab" data-ch="0">Global</button><button type="button" class="btn tab" data-ch="1">Guild</button><button type="button" class="btn tab" data-ch="2">Friends</button></div><div id="chat-in"><input id="chat-input" maxlength="140" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Say something… ( / commands, : emojis )"><button type="button" id="btn-emo" class="btn icon" title="Emojis"></button></div></div>
   <button id="btn-chat" class="btn icon" title="Chat [Enter]" data-kt="Chat" data-ka="chat"><i class="dots"></i></button>
-  <button id="btn-voice" class="btn icon" title="Hold to talk [V]"><svg viewBox="0 0 7 9" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h3v6h-3zM0 3h1v2h-1zM6 3h1v2h-1zM1 5h1v1h-1zM5 5h1v1h-1zM3 6h1v2h-1zM1 8h5v1h-5z"/><path class="x" d="M6 0h1v1h-1zM5 1h1v1h-1zM4 2h1v1h-1zM3 3h1v1h-1zM2 4h1v1h-1zM1 5h1v1h-1zM0 6h1v1h-1z"/></svg></button>
 </div>
 
 <!-- bottom centre: the hotbar (what you hold and wear); E, B, a tap or a drag up opens the inventory sheet -->
@@ -102,7 +101,6 @@
   <button id="pc-guild" class="btn quiet" hidden></button>
   <div id="pc-btns"><button id="pc-trade" class="btn gold">Trade</button><button id="pc-tp" class="btn" title="Teleport to them">TP</button><button id="pc-info" class="btn">Info</button><button id="pc-friend" class="btn">Add friend</button></div>
   <button id="pc-chess" class="btn violet" title="A friendly game: 3 minutes a side, no dirt at stake">Play chess</button>
-  <button id="pc-mute" class="btn" hidden>Mute</button>
   <button id="pc-ginv" class="btn green" hidden>Invite to guild</button>
 </div>
 
@@ -237,15 +235,6 @@
       <div class="set-pg" data-p="sound" hidden>
         <h4 class="sec"><span>Music</span></h4>
         <div id="pf-music" class="vols"></div>
-        <!-- voice chat (round 31): only when the game has a voice server, only for accounts -->
-        <div id="pf-voice" hidden>
-          <h4 class="sec"><span>Voice chat</span></h4>
-          <div class="seg" id="vc-seg"><button class="btn tab" data-v="0">Off</button><button class="btn tab" data-v="1">On</button></div>
-          <div id="vc-more" hidden>
-            <label class="vc-row"><span>Voice</span><input id="vc-vol" type="range" min="0" max="100" step="5" aria-label="Voice volume"><output id="vc-vol-n"></output></label>
-            <p id="vc-line"><span id="vc-how"></span> <span id="vc-state"></span><span id="vc-muted" hidden> · <span id="vc-muted-n"></span> · <a href="#" id="vc-unmute">Unmute all</a></span></p>
-          </div>
-        </div>
         <h4 class="sec"><span>Sound effects</span></h4>
         <div id="pf-vol" class="vols"></div>
       </div>
@@ -345,6 +334,6 @@
 <div id="loading"><b>Dirtillion</b></div>
 <!-- kicked, banned, or the world was reset -->
 <div id="stopped"><div class="box panel"><b>Dirtillion</b><p></p><button id="stop-again" class="btn gold">Play again</button></div></div>
-<script type="module" src="/main.js?v=edef3424d5"></script>
+<script type="module" src="/main.js?v=623f77a602"></script>
 </body>
 </html>

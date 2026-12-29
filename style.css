@@ -186,14 +186,11 @@ button { font: inherit; }
 #lb-list li.p1 .r { color: var(--gold); } #lb-list li.p2 .r { color: #d7e0f5; } #lb-list li.p3 .r { color: #e09a5a; }
 #lb-list li .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lb-list li.me .n { color: var(--gold); }
-/* moderators: the name itself is purple, wherever it shows (no tag) */
-/* round 92 (owner: "siyah neon ama @ de siyah neon olmalı"): staff names are black letters with a lit edge and an @ before them, the owner's
-   white (it blinks now and then like a neon tube), a moderator's purple. Names are letters, digits and _ only: nobody can write the @ themselves */
-.mod, #lb-list li .n.mod, #chat-log b.mod { --ne: var(--mod); color: #07070c; text-shadow: 1px 0 var(--ne), -1px 0 var(--ne), 0 1px var(--ne), 0 -1px var(--ne), 1px 1px var(--ne), -1px -1px var(--ne), 1px -1px var(--ne), -1px 1px var(--ne), 0 0 6px var(--ne); letter-spacing: .5px; }
-.mod::before { content: '@'; margin-right: 1px; }
-.mod.dev, #lb-list li .n.mod.dev, #chat-log b.mod.dev { --ne: var(--dev); animation: neon 3.2s steps(1) infinite; }
-@keyframes neon { 0%, 91%, 95% { opacity: 1; } 89%, 93% { opacity: .6; } }
-@media (prefers-reduced-motion: reduce) { .mod.dev { animation: none !important; } }
+/* round 93: staff names: client/stafflook.ts draws them on a small canvas over their own letters (which stay, unseen: they hold the room) */
+.mod, #chat-log b.mod { position: relative; white-space: nowrap; color: #cf9bff; }
+.mod.dev, #chat-log b.mod.dev { color: #ffffff; }
+.mod.lit, #chat-log b.mod.lit { color: transparent; text-shadow: none; }
+.mod > canvas { position: absolute; pointer-events: none; max-width: none; }
 #chat-log b.dd { color: #ff3b30; }
 #lb-list li .v { color: var(--dirt); font-size: 17px; }
 #lb-list li img, .fr img, .fq img, #pi-name img, #pf-name img { width: 18px; height: 13px; image-rendering: pixelated; margin-right: 6px; }
@@ -230,13 +227,12 @@ button { font: inherit; }
 #profile.set #pf-set { display: block; }
 #pf-set .sec { margin-top: 14px; }
 #pf-set .sec:first-child { margin-top: 2px; }
-#pf-set #pf-voice .sec { margin-top: 14px; }
 #pf-set .seg { display: flex; gap: 6px; }
 #pf-set .seg .tab { flex: 1; font-size: 18px; }
 .vols { display: grid; gap: 4px; }
-.vols label, #vc-more .vc-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 44px; align-items: center; gap: 10px; font-size: 17px; color: var(--txt2); }
-.vols input, #vc-more input { width: 100%; accent-color: var(--gold); margin: 0; padding: 0 6px; height: 30px; }
-.vols output, #vc-more output { text-align: right; font-variant-numeric: tabular-nums; color: var(--txt3); }
+.vols label { display: grid; grid-template-columns: 92px minmax(0, 1fr) 44px; align-items: center; gap: 10px; font-size: 17px; color: var(--txt2); }
+.vols input { width: 100%; accent-color: var(--gold); margin: 0; padding: 0 6px; height: 30px; }
+.vols output { text-align: right; font-variant-numeric: tabular-nums; color: var(--txt3); }
 #pf-fr .sec { align-items: center; }
 /* round 32: Settings in three pages (Game, Sound, Keys); Keys only with a keyboard */
 #pf-set #set-tabs { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 2px solid var(--p-hi, #2a2a2a); }
@@ -352,21 +348,6 @@ body.touch #chat.typing #chat-log { height: auto; max-height: calc(34vh * var(--
 #chat-log .fx-it { color: var(--rc); white-space: nowrap; }
 #chat-log img.fi { width: calc(20px * var(--cs)); height: calc(20px * var(--cs)); margin: 0 3px 0 1px; vertical-align: -4px; }
 #btn-chat { display: none; pointer-events: auto; margin-top: 6px; }
-/* voice chat (round 31): the mic button beside the chat button (alone on a computer); hold to talk */
-#btn-voice { display: none; pointer-events: auto; margin-top: 6px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-body.voice-on #btn-voice { display: grid; }
-body.touch.voice-on #btn-voice { position: absolute; left: 46px; bottom: 0; }
-#btn-voice svg { width: 14px; height: 18px; fill: currentColor; pointer-events: none; }
-#btn-voice.wait { opacity: .5; }
-#btn-voice.talk { --fg: var(--green); box-shadow: inset 0 0 0 2px var(--green); background: #0c2414; }
-#btn-voice.muted { --fg: var(--red); box-shadow: inset 0 0 0 2px var(--red); }
-#btn-voice .x { display: none; fill: #fff; }
-#btn-voice.muted .x { display: inline; }
-#vc-more { margin-top: 6px; }
-#vc-line { margin: 4px 0 0; font-size: 15px; line-height: 1.35; color: var(--txt3); }
-#vc-line b { color: var(--txt2); font-weight: normal; }
-#vc-state { color: var(--txt2); }
-#vc-line a { color: var(--txt2); }
 
 /* ---- inventory ---- */
 /* The hotbar (closed): what you hold and wear, and the bag key. The sheet (E / B / tap / drag up):
@@ -754,7 +735,6 @@ body.touch #petbar { bottom: calc(102px + var(--sab)); }
 #pc-name img { width: 18px; height: 13px; image-rendering: pixelated; }
 #pc-btns { display: flex; gap: 6px; }
 /* Play chess (round 28b): under the four, the Grand Master's violet, a pawn before the words */
-#pc-mute { width: 100%; margin-top: 6px; }
 #pc-chess { width: 100%; margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .btn.violet { --face: #8d6bf0; --face2: #7656de; --lip: #3e2a8a; --hl: #cdbcff; --fg: #fff; }
 #ask { position: fixed; top: calc(200px + var(--sat)); left: 50%; transform: translateX(-50%); padding: 10px 12px; display: none; align-items: center; gap: 14px; z-index: 12; font-size: 20px; }
@@ -1204,9 +1184,6 @@ body.nohud #toasts, body.nohud #news, body.nohud #pet-ping, body.nohud #touch { 
   body.touch #chat-log { height: max(34px, min(calc(56px * var(--cs)), calc(var(--vh, 100vh) - 270px))); max-height: max(34px, min(calc(56px * var(--cs)), calc(var(--vh, 100vh) - 270px))); font-size: calc(13px * var(--cs)); -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); }
   body.touch #chat.typing #chat-log { height: auto; max-height: max(40px, calc(var(--vh, 100vh) - 200px)); -webkit-mask-image: none; mask-image: none; }
   body.touch #btn-chat { width: 30px; height: 30px; margin-top: 4px; }
-  body.touch #btn-voice { width: 30px; height: 30px; margin-top: 4px; }
-  body.touch.voice-on #btn-voice { left: 36px; }
-  body.touch #btn-voice svg { width: 11px; height: 14px; }
   body.touch #drawer { bottom: calc(6px + var(--sab)); }
   body.touch #drawer-handle { padding: 4px 5px 5px; }
   body.touch #grip { width: 26px; margin-bottom: 3px; }
