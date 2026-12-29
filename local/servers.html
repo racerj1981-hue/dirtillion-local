@@ -82,9 +82,9 @@
 <main>
   <header class="hero">
     <div>
-      <p class="eyebrow">DIRTILLION LOCAL COPY</p>
+      <p class="eyebrow">DIRTILLION LOCAL COPY · CUSTOM SERVERS</p>
       <h1>Choose a server</h1>
-      <p class="lead">Pick the official world or a custom server from <code>servers.json</code>. The server changes the game world for this local copy.</p>
+      <p class="lead">Pick a server from <code>servers.json</code>. The bundled Community Server runs on this computer and starts with <code>serve.mjs</code>.</p>
     </div>
     <a class="btn" href="/">Back to game</a>
   </header>
@@ -96,14 +96,15 @@
     <h2>Add a custom server</h2>
     <p>Edit <code>servers.json</code> next to <code>serve.mjs</code>. Add an entry, restart the local server, then reload this page.</p>
     <pre><code>{
-  "default": "official",
+  "default": "community",
   "servers": [
-    { "id": "official", "name": "Official Dirtillion", "url": "https://dirtillion.com" },
-    { "id": "my-server", "name": "My Server", "url": "http://127.0.0.1:9000" }
+    { "id": "community", "name": "Community Server", "url": "http://127.0.0.1:9000", "autostart": true },
+    { "id": "my-server", "name": "My Server", "url": "http://127.0.0.1:9001" }
   ]
 }</code></pre>
     <p>Use <code>http://</code> or <code>https://</code>. A path prefix such as <code>https://example.com/dirtillion</code> also works. The server must speak Dirtillion's server protocol: WebSocket <code>/ws</code> and <code>/ws/&lt;region&gt;</code>, plus <code>/room</code>, <code>/api/*</code>, and <code>/replay/*</code>.</p>
-    <p>Each server has its own saved login token. This copy includes a simple community server in <code>custom-server/</code> (see the README).</p>
+    <p><code>"autostart": true</code> makes <code>serve.mjs</code> start the bundled community server for a local <code>http://127.0.0.1</code> entry. With one server, the game page has no extra server button; with two or more, a Servers button and Change server link appear.</p>
+    <p>Each server has its own saved login token. This copy includes the community server in <code>custom-server/</code> (see the README).</p>
   </section>
 </main>
 <script>

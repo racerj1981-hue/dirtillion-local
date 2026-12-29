@@ -1,10 +1,11 @@
 {
-  "default": "official",
+  "default": "community",
   "servers": [
     {
-      "id": "official",
-      "name": "Official Dirtillion",
-      "url": "https://dirtillion.com"
+      "id": "community",
+      "name": "Community Server",
+      "url": "http://127.0.0.1:9000",
+      "autostart": true
     }
   ]
 }

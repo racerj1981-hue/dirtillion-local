@@ -135,6 +135,7 @@ const NAME_B = ['Crab', 'Beetle', 'Otter', 'Panda', 'Fox', 'Frog', 'Koala', 'Tig
 const profiles = new Map();
 const players = new Map();
 const sockets = new Set();
+const droppedItems = Object.create(null);
 let nextId = 10000;
 
 // ----- saved data -----------------------------------------------------------
@@ -241,6 +242,36 @@ function safeCount(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
+function sanitizeIdList(value) {
+  if (!Array.isArray(value)) return [];
+  const list = [];
+  for (const id of value) {
+    if (Number.isSafeInteger(id) && id >= 10000 && id <= MAX_PROFILE_ID && !list.includes(id)) {
+      list.push(id);
+      if (list.length >= 500) break;
+    }
+  }
+  return list;
+}
+
+function sanitizeLayout(raw, items) {
+  if (!plainObject(raw)) return null;
+  const tool = typeof raw.tool === 'string' && raw.tool.startsWith('t_') && items[raw.tool] > 0 ? raw.tool : null;
+  const worn = {};
+  if (plainObject(raw.worn)) {
+    for (const [slot, itemId] of Object.entries(raw.worn)) {
+      if (typeof itemId === 'string' && CLOTH_SLOTS[itemId] === slot && items[itemId] > 0) worn[slot] = itemId;
+    }
+  }
+  const pets = [];
+  if (Array.isArray(raw.pets)) {
+    for (const itemId of raw.pets) {
+      if (typeof itemId === 'string' && itemId.startsWith('p_') && items[itemId] > 0 && !pets.includes(itemId) && pets.length < MAX_ACTIVE_PETS) pets.push(itemId);
+    }
+  }
+  return { tool, worn, pets };
+}
+
 function sanitizeProfile(raw) {
   if (!plainObject(raw)) return null;
   const token = typeof raw.token === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(raw.token) ? raw.token : '';
@@ -273,7 +304,14 @@ function sanitizeProfile(raw) {
     }
   }
   const rawName = typeof raw.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) : '';
-  const cc = typeof raw.cc === 'string' ? raw.cc.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 16) : '';
+  const cc = typeof raw.cc === 'string' ? raw.cc.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 16).toUpperCase() : '';
+  const friends = sanitizeIdList(raw.friends).filter((otherId) => otherId !== id);
+  const reqIn = sanitizeIdList(raw.reqIn).filter((otherId) => otherId !== id && !friends.includes(otherId));
+  const reqOut = sanitizeIdList(raw.reqOut).filter((otherId) => otherId !== id && !friends.includes(otherId));
+  const prefs = plainObject(raw.prefs) ? raw.prefs : {};
+  const rawDigBy = plainObject(raw.digBy) ? raw.digBy : {};
+  const digBy = { hand: safeCount(rawDigBy.hand), pound: safeCount(rawDigBy.pound), dash: safeCount(rawDigBy.dash) };
+  const layouts = [0, 1, 2].map((index) => sanitizeLayout(Array.isArray(raw.layouts) ? raw.layouts[index] : null, items));
   return {
     id,
     token,
@@ -291,6 +329,16 @@ function sanitizeProfile(raw) {
     dug,
     x: Number.isFinite(raw.x) ? raw.x : SPAWN_X,
     y: Number.isFinite(raw.y) ? raw.y : SPAWN_Y,
+    created: Number.isFinite(raw.created) && raw.created > 0 ? Math.trunc(raw.created) : Date.now(),
+    seen: Number.isFinite(raw.seen) && raw.seen > 0 ? Math.trunc(raw.seen) : 0,
+    play: safeCount(raw.play),
+    nameNext: Number.isFinite(raw.nameNext) && raw.nameNext > 0 ? Math.trunc(raw.nameNext) : 0,
+    prefs: { tpoff: prefs.tpoff === true, tradeoff: prefs.tradeoff === true },
+    friends,
+    reqIn,
+    reqOut,
+    digBy,
+    layouts,
   };
 }
 
@@ -401,22 +449,28 @@ function pruneProfiles() {
   if (removed) markProfilesDirty();
 }
 
-function makeName() {
-  for (let attempt = 0; attempt < 20; attempt++) {
+function makeName(ownId) {
+  const used = new Set([...profiles.values()].map((profile) => profile.name.toLowerCase()));
+  for (let attempt = 0; attempt < 30; attempt++) {
     const name = `${NAME_A[randomInt(NAME_A.length)]}${NAME_B[randomInt(NAME_B.length)]}${randomInt(10, 100)}*`;
-    if (![...players.values()].some((conn) => conn.name === name)) return name;
+    if (!used.has(name.toLowerCase())) return name;
   }
-  return `Guest${randomInt(1000, 9999)}*`;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const name = `Guest${randomInt(1000, 99999)}*`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+  return `Guest${ownId}*`;
 }
 
-function createProfile() {
+function createProfile(country = '') {
   const id = nextId++;
   const token = randomBytes(20).toString('base64url');
+  const now = Date.now();
   return {
     id,
     token,
-    name: makeName(),
-    cc: '',
+    name: makeName(id),
+    cc: country || '',
     dirt: 0,
     life: 0,
     broken: 0,
@@ -429,6 +483,16 @@ function createProfile() {
     dug: {},
     x: SPAWN_X,
     y: SPAWN_Y,
+    created: now,
+    seen: now,
+    play: 0,
+    nameNext: 0,
+    prefs: { tpoff: false, tradeoff: false },
+    friends: [],
+    reqIn: [],
+    reqOut: [],
+    digBy: { hand: 0, pound: 0, dash: 0 },
+    layouts: [null, null, null],
   };
 }
 
@@ -449,6 +513,156 @@ function onlineCount() {
 
 function clampNumber(value, min, max, fallback) {
   return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+}
+
+function sendErr(conn, message) {
+  sendJson(conn, { t: 'err', m: message });
+}
+
+function sendSys(conn, message) {
+  sendJson(conn, { t: 'chat', m: message, sys: true });
+}
+
+function onlineConnByName(name) {
+  const wanted = String(name || '').trim().toLowerCase();
+  if (!wanted) return null;
+  for (const conn of players.values()) {
+    if (conn.ready && conn.name.toLowerCase() === wanted) return conn;
+  }
+  return null;
+}
+
+function profileById(id) {
+  for (const profile of profiles.values()) if (profile.id === id) return profile;
+  return null;
+}
+
+function profileByName(name) {
+  const wanted = String(name || '').trim().toLowerCase();
+  if (!wanted) return null;
+  for (const conn of players.values()) {
+    if (conn.ready && conn.profile.name.toLowerCase() === wanted) return conn.profile;
+  }
+  for (const profile of profiles.values()) {
+    if (profile.name.toLowerCase() === wanted) return profile;
+  }
+  return null;
+}
+
+function friendOnline(profile) {
+  const conn = players.get(profile.id);
+  return Boolean(conn && conn.ready && !conn.closed);
+}
+
+function accruePlaytime(conn) {
+  if (!conn || !conn.ready || !conn.profile) return;
+  const now = Date.now();
+  const mark = Number.isFinite(conn.playMark) ? conn.playMark : now;
+  const elapsed = Math.floor((now - mark) / 1000);
+  if (elapsed <= 0) return;
+  conn.profile.play = (conn.profile.play || 0) + elapsed;
+  conn.playMark = mark + elapsed * 1000;
+  markProfilesDirty();
+}
+
+function totalBrokenAll() {
+  let total = 0;
+  for (const profile of profiles.values()) total += profile.broken || 0;
+  return total;
+}
+
+function worldLeft() {
+  return Math.max(0, WORLD_DIRT_TOTAL - totalBrokenAll());
+}
+
+function countryFromLanguage(language) {
+  const match = /^[a-z]{2,3}[-_]([a-z]{2})\b/i.exec(String(language || '').trim());
+  return match ? match[1].toUpperCase() : '';
+}
+
+function closedShop() {
+  return { t: 'shop', d: { on: false, guest: true, test: false, full: false, price: '', mine: [], made: [], supMine: [] } };
+}
+
+function closedCreator() {
+  return { t: 'cc', d: { tier: 0, creator: false, next: 0, app: null, claimed: false, since: 0 } };
+}
+
+function sendPrefs(conn) {
+  const prefs = conn.profile.prefs || {};
+  sendJson(conn, { t: 'prefs', tpoff: prefs.tpoff === true, tradeoff: prefs.tradeoff === true, hid: false });
+}
+
+function sendLays(conn) {
+  const layouts = Array.isArray(conn.profile.layouts) ? conn.profile.layouts.slice(0, 3) : [];
+  while (layouts.length < 3) layouts.push(null);
+  sendJson(conn, { t: 'lays', l: layouts, n: 3 });
+}
+
+function sendFriends(conn) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const list = [];
+  for (const id of profile.friends || []) {
+    const target = profileById(id);
+    if (!target) continue;
+    const online = friendOnline(target);
+    list.push({ name: target.name, cc: target.cc || '', role: 0, su: 0, on: online, seen: online ? Date.now() : (target.seen || Date.now()) });
+  }
+  const req = [];
+  for (const id of profile.reqIn || []) {
+    const target = profileById(id);
+    if (target) req.push([target.name, target.cc || '']);
+  }
+  const sent = [];
+  for (const id of profile.reqOut || []) {
+    const target = profileById(id);
+    if (target) sent.push(target.name);
+  }
+  sendJson(conn, { t: 'friends', list, req, sent });
+}
+
+function refreshFriends(profile) {
+  const own = players.get(profile.id);
+  if (own && own.ready) sendFriends(own);
+  for (const id of profile.friends || []) {
+    const target = profileById(id);
+    if (!target) continue;
+    const conn = players.get(id);
+    if (conn && conn.ready) sendFriends(conn);
+  }
+}
+
+function profileStats(profile) {
+  let kinds = 0;
+  for (const count of Object.values(profile.items || {})) if (count > 0) kinds += 1;
+  return { kinds, all: Object.keys(ITEM_SCRAP_RARITY).length };
+}
+
+function livePlay(profile) {
+  const conn = players.get(profile.id);
+  if (conn && conn.ready) accruePlaytime(conn);
+  return profile.play || 0;
+}
+
+function rankedProfiles(kind) {
+  for (const conn of players.values()) accruePlaytime(conn);
+  const entries = [];
+  for (const profile of profiles.values()) {
+    const value = kind === 'p' ? (profile.play || 0) : (profile.broken || 0);
+    if (kind === 'p' ? value >= 60 : value > 0) entries.push({ profile, value });
+  }
+  entries.sort((a, b) => b.value - a.value || a.profile.name.localeCompare(b.profile.name));
+  return entries;
+}
+
+function profileRanks(profile) {
+  const byBroken = rankedProfiles('b');
+  const byPlay = rankedProfiles('p');
+  return {
+    rankB: byBroken.findIndex((entry) => entry.profile.id === profile.id) + 1,
+    rankP: byPlay.findIndex((entry) => entry.profile.id === profile.id) + 1,
+  };
 }
 
 // ----- HTTP -----------------------------------------------------------------
@@ -508,6 +722,21 @@ async function handleHttp(req, res) {
     return;
   }
 
+  if (url.pathname === '/__shutdown') {
+    if (req.method !== 'POST') {
+      sendText(res, 405, 'Method not allowed', { allow: 'POST' });
+      return;
+    }
+    const controlToken = process.env.DIRTILLION_CONTROL_TOKEN || '';
+    if (!controlToken || req.headers['x-dirtillion-token'] !== controlToken) {
+      sendText(res, 403, 'Forbidden');
+      return;
+    }
+    sendHttpJson(res, 202, { ok: true });
+    res.on('finish', () => setImmediate(() => { void shutdown(); }));
+    return;
+  }
+
   if (url.pathname === '/room') {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendText(res, 405, 'Method not allowed', { allow: 'GET, HEAD' });
@@ -559,6 +788,30 @@ async function handleHttp(req, res) {
     pathname = decodeURIComponent(url.pathname);
   } catch {
     sendText(res, 400, 'Bad request');
+    return;
+  }
+  if (pathname === '/' || pathname === '/index.html') {
+    let html;
+    try {
+      html = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+    } catch (error) {
+      console.error(`Cannot read index.html: ${error.message}`);
+      sendText(res, 500, 'Cannot read the game page.');
+      return;
+    }
+    // Some buttons in the client set the hidden attribute, but the site's
+    // .btn rule overrides it. Enforce the HTML hidden state for this server.
+    const injected = html.includes('</head>')
+      ? html.replace('</head>', '<style>[hidden]{display:none!important}</style>\n</head>')
+      : html;
+    const payload = Buffer.from(injected);
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-length': payload.length,
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : payload);
     return;
   }
   const file = resolvePublicFile(pathname);
@@ -838,18 +1091,23 @@ function sendWelcome(conn) {
     me,
     x: conn.x,
     y: conn.y,
-    left: WORLD_DIRT_TOTAL,
+    left: worldLeft(),
     on: onlineCount(),
     now: Date.now(),
     role: 0,
     voice: false,
+    mail: '',
+    nameNext: profile.nameNext || 0,
+    dev: false,
   });
-  sendJson(conn, { t: 'prefs', tpoff: false, tradeoff: false });
+  sendPrefs(conn);
   sendJson(conn, { t: 'bag', n: profile.petStore || 0, cap: 0, asleep: false });
-  sendJson(conn, { t: 'friends', list: [], req: [], sent: [] });
-  sendJson(conn, { t: 'lays', l: [], n: 3 });
-  sendJson(conn, { t: 'tag' });
-  sendJson(conn, { t: 'g', left: WORLD_DIRT_TOTAL, on: onlineCount() });
+  sendFriends(conn);
+  sendLays(conn);
+  sendJson(conn, { t: 'tag', cr: 0, su: 0 });
+  sendJson(conn, closedShop());
+  sendJson(conn, closedCreator());
+  sendJson(conn, { t: 'g', left: worldLeft(), on: onlineCount() });
 }
 
 function attachProfile(conn, profile) {
@@ -863,9 +1121,11 @@ function attachProfile(conn, profile) {
   conn.f = 1;
   conn.a = 0;
   conn.ready = true;
+  conn.playMark = Date.now();
 
   const old = players.get(conn.id);
   if (old && old !== conn) {
+    accruePlaytime(old);
     players.delete(old.id);
     old.ready = false;
     try { sendJson(old, { t: 'err', m: 'You joined from another tab.', stop: true }); } catch {}
@@ -889,7 +1149,8 @@ function attachProfile(conn, profile) {
   }
   broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
   broadcast({ t: 'ps', a: [conn.id, conn.x, conn.y, conn.vx, conn.vy, conn.f, conn.a] }, conn);
-  broadcast({ t: 'g', left: WORLD_DIRT_TOTAL, on: onlineCount() });
+  broadcast({ t: 'g', left: worldLeft(), on: onlineCount() });
+  refreshFriends(profile);
 }
 
 function handleHello(conn, msg) {
@@ -899,12 +1160,17 @@ function handleHello(conn, msg) {
   if (!profile) {
     if (conn.goSent) return; // One guest token per connection; stops hello spam.
     conn.goSent = true;
-    const fresh = createProfile();
+    const country = conn.country || countryFromLanguage(msg.lang);
+    const fresh = createProfile(country);
     profiles.set(fresh.token, fresh);
     markProfilesDirty();
     if (profiles.size > MAX_PROFILES) pruneProfiles();
     sendJson(conn, { t: 'go', r: 1, token: fresh.token });
     return;
+  }
+  if (!profile.cc) {
+    const country = conn.country || countryFromLanguage(msg.lang);
+    if (country) { profile.cc = country; markProfilesDirty(); }
   }
   attachProfile(conn, profile);
 }
@@ -997,20 +1263,180 @@ function handleHit(conn, msg) {
   profile.dirt += 1;
   profile.broken += 1;
   profile.life = profile.broken;
+  if (!profile.digBy) profile.digBy = { hand: 0, pound: 0, dash: 0 };
+  profile.digBy.hand = (profile.digBy.hand || 0) + 1;
   markProfilesDirty();
   broadcast({ t: 'op', o: [{ c: [x, y] }], by: conn.id });
   sendJson(conn, { t: 'gain', n: 1, d: profile.dirt, l: profile.life, b: 1, x, y });
 }
 
+function teleportConn(conn, x, y) {
+  const px = clampNumber(x, 0, WORLD_W * CHUNK - 1, conn.x);
+  const py = clampNumber(y, SURFACE_Y * CHUNK, WORLD_H * CHUNK - 1, conn.y);
+  conn.x = px;
+  conn.y = py;
+  conn.vx = 0;
+  conn.vy = 0;
+  conn.profile.x = px;
+  conn.profile.y = py;
+  markProfilesDirty();
+  sendJson(conn, { t: 'tp', x: px, y: py });
+  broadcast({ t: 'ps', a: [conn.id, conn.x, conn.y, 0, 0, conn.f, conn.a] }, conn);
+}
+
+function handleTpaRequest(conn, targetName, here) {
+  if (!conn.ready) return;
+  const target = onlineConnByName(targetName);
+  if (!target) { sendSys(conn, 'That player is not online.'); return; }
+  if (target === conn) { sendSys(conn, 'You are already there.'); return; }
+  if (target.profile.prefs && target.profile.prefs.tpoff) {
+    sendSys(conn, `${target.name} does not accept teleport requests.`);
+    return;
+  }
+  target.tpReq = { fromId: conn.id, here: !!here, at: Date.now() };
+  sendJson(target, { t: 'tpq', from: conn.name, here: !!here });
+  sendSys(conn, here ? `Asked ${target.name} to come over.` : `Asked ${target.name} to let you come over.`);
+}
+
+function answerTpRequest(conn, ok) {
+  if (!conn.ready) return;
+  const request = conn.tpReq;
+  conn.tpReq = null;
+  if (!request) { sendSys(conn, 'There is no teleport request to answer.'); return; }
+  if (Date.now() - request.at > 45000) { sendSys(conn, 'That teleport request expired.'); return; }
+  const requester = players.get(request.fromId);
+  if (!requester || !requester.ready) { sendSys(conn, 'That player is no longer online.'); return; }
+  if (!ok) {
+    sendSys(requester, `${conn.name} said no to your teleport request.`);
+    sendSys(conn, 'Teleport request denied.');
+    return;
+  }
+  if (request.here) {
+    teleportConn(conn, requester.x, requester.y);
+    sendSys(requester, `${conn.name} came over.`);
+    sendSys(conn, `Teleported to ${requester.name}.`);
+  } else {
+    teleportConn(requester, conn.x, conn.y);
+    sendSys(conn, `${requester.name} came over.`);
+    sendSys(requester, `Teleported to ${conn.name}.`);
+  }
+}
+
+function handleWhisper(conn, targetName, body) {
+  const text = String(body || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_CHAT);
+  if (!targetName || !text) { sendSys(conn, 'Use /msg <player> <text>.'); return; }
+  const target = onlineConnByName(targetName);
+  if (!target) { sendSys(conn, 'That player is not online.'); return; }
+  if (target === conn) { sendSys(conn, 'You cannot message yourself.'); return; }
+  conn.lastWhisper = target.name;
+  target.lastWhisper = conn.name;
+  sendSys(conn, `To ${target.name}: ${text}`);
+  sendSys(target, `From ${conn.name}: ${text}`);
+}
+
+function handleChatCommand(conn, text) {
+  const parts = text.slice(1).trim().split(/\s+/);
+  const command = (parts.shift() || '').toLowerCase();
+  const rest = parts.join(' ');
+  switch (command) {
+    case 'help':
+      sendSys(conn, 'Commands: /help /rules /ping /friends /flex /msg <player> <text> /r <text> /friend <player> /tp <player|on|off> /tpahere <player> /tpaccept /tpdeny /trade <player|on|off>');
+      return;
+    case 'rules':
+      sendSys(conn, 'Be kind. No spam, no cheating, and no personal information. This community server has no moderators.');
+      return;
+    case 'ping':
+      sendSys(conn, 'Ping: this community server is local or directly hosted.');
+      return;
+    case 'friends': {
+      const names = [];
+      for (const id of conn.profile.friends || []) {
+        const target = profileById(id);
+        if (target) names.push(target.name + (friendOnline(target) ? ' (online)' : ''));
+      }
+      sendSys(conn, names.length ? `Friends: ${names.join(', ')}` : 'You have no friends yet. Use /friend <player>.');
+      return;
+    }
+    case 'f':
+    case 'friend': {
+      const target = profileByName(rest);
+      if (!target) { sendSys(conn, 'There is no player with that name.'); return; }
+      if (target.id === conn.profile.id) { sendSys(conn, 'You cannot add yourself.'); return; }
+      if (conn.profile.friends.includes(target.id)) { sendSys(conn, `You are already friends with ${target.name}.`); return; }
+      handleFriend(conn, { t: 'friend', a: 'add', name: target.name });
+      sendSys(conn, conn.profile.friends.includes(target.id) ? `You are now friends with ${target.name}.` : `Friend request sent to ${target.name}.`);
+      return;
+    }
+    case 'tp':
+    case 'tpa':
+      if (rest.toLowerCase() === 'off' || rest.toLowerCase() === 'on') {
+        handlePrefs(conn, { tpoff: rest.toLowerCase() === 'off' });
+        sendSys(conn, rest.toLowerCase() === 'off' ? 'Teleport requests are off.' : 'Teleport requests are on.');
+      } else {
+        handleTpaRequest(conn, rest, false);
+      }
+      return;
+    case 'tpahere':
+      handleTpaRequest(conn, rest, true);
+      return;
+    case 'tpaccept':
+      answerTpRequest(conn, true);
+      return;
+    case 'tpdeny':
+      answerTpRequest(conn, false);
+      return;
+    case 'trade':
+      if (rest.toLowerCase() === 'off' || rest.toLowerCase() === 'on') {
+        handlePrefs(conn, { tradeoff: rest.toLowerCase() === 'off' });
+        sendSys(conn, rest.toLowerCase() === 'off' ? 'Trade requests are off.' : 'Trade requests are on.');
+      } else {
+        sendSys(conn, 'Trading is not available on this server.');
+      }
+      return;
+    case 'msg':
+    case 'm':
+    case 'w':
+    case 'tell':
+    case 'whisper':
+    case 'pm': {
+      const space = rest.indexOf(' ');
+      if (space < 0) { sendSys(conn, 'Use /msg <player> <text>.'); return; }
+      handleWhisper(conn, rest.slice(0, space), rest.slice(space + 1));
+      return;
+    }
+    case 'r':
+    case 'reply':
+      if (!conn.lastWhisper) { sendSys(conn, 'You have no one to reply to.'); return; }
+      handleWhisper(conn, conn.lastWhisper, rest);
+      return;
+    case 'flex':
+      sendSys(conn, 'Flex is not available on this server.');
+      return;
+    case 'report':
+      sendSys(conn, 'Reports are not available on this server.');
+      return;
+    default:
+      sendSys(conn, `Unknown command /${command || ''}. Type /help.`);
+  }
+}
+
 function handleChat(conn, msg) {
   if (!conn.ready) return;
-  if (msg.ch) return; // Guild and Friends chat are not available on this server.
+  if (msg.ch) {
+    // Guild and Friends tabs are not separate channels here.
+    sendErr(conn, 'Only Global chat is available on this server.');
+    return;
+  }
   const now = Date.now();
   if (now - conn.lastChat < 1200) return;
   let text = typeof msg.m === 'string' ? msg.m : '';
   text = text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_CHAT);
   if (!text) return;
   conn.lastChat = now;
+  if (text.startsWith('/')) {
+    handleChatCommand(conn, text);
+    return;
+  }
   broadcast({ t: 'chat', from: conn.name, cc: conn.profile.cc || '', m: text, id: conn.id });
 }
 
@@ -1112,6 +1538,7 @@ function handleBuy(conn, msg) {
   const isNew = !(profile.items[item] > 0);
   profile.items[item] = (profile.items[item] || 0) + 1;
   profile.opened += 1;
+  droppedItems[item] = (droppedItems[item] || 0) + 1;
   markProfilesDirty();
   sendJson(conn, {
     t: 'got', c: type, k: tier, id: item, d: profile.dirt, isNew, sc: 0,
@@ -1166,6 +1593,403 @@ function handlePets(conn, msg) {
   broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
 }
 
+function handleMoveBreak(conn, msg) {
+  if (!conn.ready) return;
+  const cells = msg.c;
+  if (!Array.isArray(cells) || cells.length === 0 || cells.length > 80) return;
+  const changed = [];
+  let lastX = 0;
+  let lastY = 0;
+  for (let i = 0; i + 1 < cells.length; i += 2) {
+    const x = Math.trunc(Number(cells[i]));
+    const y = Math.trunc(Number(cells[i + 1]));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (!inWorld(x, y) || y < SURFACE_Y || !isDirt(x, y)) continue;
+    const cx = conn.x / CHUNK;
+    const cy = (conn.y - 14) / CHUNK;
+    if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > REACH_CELLS) continue;
+    setDirt(x, y, false);
+    changed.push({ c: [x, y] });
+    lastX = x;
+    lastY = y;
+  }
+  if (!changed.length) return;
+  const count = changed.length;
+  const profile = conn.profile;
+  profile.dirt += count;
+  profile.broken += count;
+  profile.life = profile.broken;
+  if (!profile.digBy) profile.digBy = { hand: 0, pound: 0, dash: 0 };
+  profile.digBy.dash = (profile.digBy.dash || 0) + count;
+  markProfilesDirty();
+  broadcast({ t: 'op', o: changed, by: conn.id });
+  sendJson(conn, { t: 'gain', n: count, d: profile.dirt, l: profile.life, b: count, x: lastX, y: lastY });
+}
+
+const BOOTS_POUND = {
+  c_thunderboots: 1.5,
+  c_twinsocks: 2,
+  c_cometboots: 3,
+  c_dragonboots: 4,
+  c_phoenix: 5,
+  c_goldboots: 1.5,
+  c_infinityboots: 7,
+  c_glitchshoes: 8,
+  c_noclip: 8.5,
+  c_trillionwings: 9,
+};
+
+function handlePound(conn, msg) {
+  if (!conn.ready) return;
+  const x = Math.trunc(Number(msg.x));
+  const y = Math.trunc(Number(msg.y));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const profile = conn.profile;
+  const radius = BOOTS_POUND[profile.worn && profile.worn.feet] || 0;
+  if (radius <= 0) return;
+  const reach = Math.ceil(radius) + 1;
+  const changed = [];
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const tx = x + dx;
+      const ty = y + dy;
+      if (!inWorld(tx, ty) || ty < SURFACE_Y || !isDirt(tx, ty)) continue;
+      setDirt(tx, ty, false);
+      changed.push({ c: [tx, ty] });
+    }
+  }
+  if (!changed.length) return;
+  const count = changed.length;
+  profile.dirt += count;
+  profile.broken += count;
+  profile.life = profile.broken;
+  if (!profile.digBy) profile.digBy = { hand: 0, pound: 0, dash: 0 };
+  profile.digBy.pound = (profile.digBy.pound || 0) + count;
+  markProfilesDirty();
+  broadcast({ t: 'op', o: changed, by: conn.id });
+  sendJson(conn, { t: 'gain', n: count, d: profile.dirt, l: profile.life, b: count, x, y });
+}
+
+function handleBrk(conn) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const by = Object.entries(profile.digBy || {}).filter(([, value]) => value > 0).map(([kind, value]) => [kind, value]);
+  sendJson(conn, { t: 'brk', you: profile.broken, pets: 0, by, world: worldLeft(), total: WORLD_DIRT_TOTAL });
+}
+
+function handleSup(conn) {
+  if (!conn.ready) return;
+  sendJson(conn, { t: 'sup', tier: 0, at: 0, look: 0, pet: '' });
+}
+
+function handleWarp(conn, msg) {
+  if (!conn.ready) return;
+  const now = Date.now();
+  if (now - (conn.lastWarp || 0) < 500) return;
+  const x = Math.trunc(Number(msg.x));
+  const y = Math.trunc(Number(msg.y));
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !inWorld(x, y)) {
+    sendErr(conn, 'You cannot teleport there.');
+    return;
+  }
+  conn.lastWarp = now;
+  teleportConn(conn, (x + 0.5) * CHUNK, Math.max(SURFACE_Y, y) * CHUNK);
+}
+
+function handleNames(conn, msg) {
+  if (!conn.ready) return;
+  const query = typeof msg.q === 'string' ? msg.q : '';
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) {
+    sendJson(conn, { t: 'names', q: query, n: [] });
+    return;
+  }
+  const found = [];
+  const seen = new Set();
+  const add = (profile) => {
+    if (!profile || profile.id === conn.id || found.length >= 8) return;
+    const key = profile.name.toLowerCase();
+    if (seen.has(key) || !key.startsWith(wanted)) return;
+    seen.add(key);
+    found.push(profile.name);
+  };
+  for (const other of players.values()) if (other.ready) add(other.profile);
+  if (found.length < 8) for (const profile of profiles.values()) add(profile);
+  sendJson(conn, { t: 'names', q: query, n: found });
+}
+
+function handleBoard(conn, msg) {
+  if (!conn.ready) return;
+  const kind = msg.k === 'p' || msg.k === 'c' || msg.k === 'g' ? msg.k : 'b';
+  const from = Number.isSafeInteger(msg.from) && msg.from >= 0 ? Math.min(msg.from, 100000) : 0;
+  const requested = Number(msg.n);
+  const count = Number.isFinite(requested) ? Math.max(1, Math.min(100, Math.trunc(requested))) : 10;
+  const me = conn.profile;
+  if (kind === 'g') {
+    sendJson(conn, { t: 'board', k: 'g', from, rows: [], x: [], total: 0, rank: 0, mine: 0 });
+    return;
+  }
+  if (kind === 'c') {
+    const countries = new Map();
+    for (const profile of profiles.values()) {
+      const code = (profile.cc || '').trim().toUpperCase().slice(0, 16);
+      if (!code || !profile.broken) continue;
+      const group = countries.get(code) || { cc: code, players: 0, dirt: 0 };
+      group.players += 1;
+      group.dirt += profile.broken;
+      countries.set(code, group);
+    }
+    const all = [...countries.values()].sort((a, b) => b.dirt - a.dirt || a.cc.localeCompare(b.cc));
+    const ownCode = (me.cc || '').trim().toUpperCase().slice(0, 16);
+    const ownIndex = ownCode ? all.findIndex((group) => group.cc === ownCode) : -1;
+    sendJson(conn, {
+      t: 'board', k: 'c', cc: ownCode, from,
+      rows: all.slice(from, from + count).map((group) => [group.cc, '', group.players, group.dirt]),
+      total: all.length,
+      rank: ownIndex >= 0 ? ownIndex + 1 : 0,
+      mine: ownIndex >= 0 ? all[ownIndex].dirt : 0,
+    });
+    return;
+  }
+  const ccFilter = typeof msg.cc === 'string' ? msg.cc.trim().slice(0, 16) : '';
+  let entries = rankedProfiles(kind);
+  if (ccFilter) entries = entries.filter((entry) => (entry.profile.cc || '').trim().toUpperCase() === ccFilter.toUpperCase());
+  const page = entries.slice(from, from + count);
+  const rows = page.map((entry) => [entry.profile.name, entry.profile.cc || '', 0, entry.value]);
+  const x = page.map(() => [0, 0, 0, 0]);
+  const ownIndex = entries.findIndex((entry) => entry.profile.id === me.id);
+  const response = {
+    t: 'board', k: kind, from, rows, x,
+    total: entries.length,
+    rank: ownIndex >= 0 ? ownIndex + 1 : 0,
+    mine: ownIndex >= 0 ? entries[ownIndex].value : 0,
+  };
+  if (ccFilter) response.cc = ccFilter;
+  sendJson(conn, response);
+}
+
+function handlePinfo(conn, msg) {
+  if (!conn.ready) return;
+  const me = conn.profile;
+  const requested = typeof msg.name === 'string' ? msg.name.trim() : '';
+  let target = me;
+  if (requested && requested.toLowerCase() !== me.name.toLowerCase()) target = profileByName(requested);
+  if (!target) {
+    sendErr(conn, 'That player could not be found.');
+    return;
+  }
+  const ranks = profileRanks(target);
+  const play = livePlay(target);
+  const stats = profileStats(target);
+  if (target.id === me.id) {
+    sendJson(conn, {
+      t: 'pinfo',
+      p: {
+        me: true, name: me.name, cc: me.cc || '', role: 0, guest: true,
+        dirt: me.dirt, broken: me.broken, play, opened: me.opened,
+        kinds: stats.kinds, all: stats.all, ach: 0,
+        rankB: ranks.rankB, rankP: ranks.rankP,
+        created: me.created || Date.now(), nameNext: me.nameNext || 0,
+      },
+    });
+    return;
+  }
+  const online = friendOnline(target);
+  let friend = 'no';
+  if (me.friends.includes(target.id)) friend = 'yes';
+  else if (me.reqOut.includes(target.id)) friend = 'sent';
+  else if (me.reqIn.includes(target.id)) friend = 'got';
+  sendJson(conn, {
+    t: 'pinfo',
+    p: {
+      me: false, name: target.name, cc: target.cc || '', role: 0, guest: true,
+      online, seen: online ? Date.now() : (target.seen || Date.now()),
+      dirt: target.dirt, broken: target.broken, play, opened: target.opened,
+      kinds: stats.kinds, all: stats.all, ach: 0,
+      rankB: ranks.rankB, rankP: ranks.rankP,
+      created: target.created || Date.now(), friend,
+      guild: null, gl: 0, cr: 0, su: 0, supT: 0,
+    },
+  });
+}
+
+function handleAch(conn, msg) {
+  if (!conn.ready) return;
+  const me = conn.profile;
+  const requested = typeof msg.name === 'string' ? msg.name.trim() : '';
+  let target = me;
+  if (requested && requested.toLowerCase() !== me.name.toLowerCase()) target = profileByName(requested);
+  sendJson(conn, { t: 'ach', name: target ? target.name : requested, got: {}, v: {} });
+}
+
+function handleRename(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const name = typeof msg.name === 'string'
+    ? msg.name.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+  if (name.length < 3 || name.length > 16) {
+    sendErr(conn, 'A name must have 3 to 16 characters.');
+    return;
+  }
+  const now = Date.now();
+  if (profile.nameNext && now < profile.nameNext) {
+    const hours = Math.ceil((profile.nameNext - now) / 3600000);
+    const wait = hours >= 48 ? `${Math.ceil(hours / 24)} days` : `${Math.max(1, hours)} hours`;
+    sendErr(conn, `You can change your name again in ${wait}.`);
+    return;
+  }
+  const other = profileByName(name);
+  if (other && other.id !== profile.id) {
+    sendErr(conn, 'That name is already taken.');
+    return;
+  }
+  if (name === profile.name) {
+    sendJson(conn, { t: 'myname', name: profile.name, next: profile.nameNext || 0 });
+    return;
+  }
+  profile.name = name;
+  profile.nameNext = now + 7 * 24 * 3600 * 1000;
+  conn.name = name;
+  markProfilesDirty();
+  sendJson(conn, { t: 'myname', name: profile.name, next: profile.nameNext });
+  broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
+  refreshFriends(profile);
+}
+
+function handlePrefs(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const prefs = profile.prefs || (profile.prefs = { tpoff: false, tradeoff: false });
+  let changed = false;
+  if (typeof msg.tpoff === 'boolean' && prefs.tpoff !== msg.tpoff) { prefs.tpoff = msg.tpoff; changed = true; }
+  if (typeof msg.tradeoff === 'boolean' && prefs.tradeoff !== msg.tradeoff) { prefs.tradeoff = msg.tradeoff; changed = true; }
+  if (changed) markProfilesDirty();
+  sendPrefs(conn);
+}
+
+function handleShop(conn, msg) {
+  if (!conn.ready) return;
+  sendJson(conn, closedShop());
+  if (msg.a && msg.a !== 'get') sendErr(conn, 'The Shop is not open on this server.');
+}
+
+function handleCreator(conn, msg) {
+  if (!conn.ready) return;
+  if (!msg.a || msg.a === 'get') {
+    sendJson(conn, closedCreator());
+    return;
+  }
+  sendErr(conn, 'Content Creator applications are not available on this server.');
+}
+
+function handleFriend(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  const action = typeof msg.a === 'string' ? msg.a : '';
+  const target = profileByName(msg.name);
+  const notify = () => {
+    sendFriends(conn);
+    if (target) {
+      const other = players.get(target.id);
+      if (other && other.ready) sendFriends(other);
+    }
+  };
+  if (action === 'add') {
+    if (!target) { sendErr(conn, 'There is no player with that name.'); return; }
+    if (target.id === profile.id) { sendErr(conn, 'You cannot add yourself.'); return; }
+    if (profile.friends.includes(target.id) || profile.reqOut.includes(target.id)) { sendFriends(conn); return; }
+    if (profile.reqIn.includes(target.id)) {
+      profile.reqIn = profile.reqIn.filter((id) => id !== target.id);
+      target.reqOut = target.reqOut.filter((id) => id !== profile.id);
+      if (!profile.friends.includes(target.id)) profile.friends.push(target.id);
+      if (!target.friends.includes(profile.id)) target.friends.push(profile.id);
+    } else {
+      profile.reqOut.push(target.id);
+      if (!target.reqIn.includes(profile.id)) target.reqIn.push(profile.id);
+    }
+    markProfilesDirty();
+    notify();
+    return;
+  }
+  if (!target) { sendErr(conn, 'There is no player with that name.'); return; }
+  if (action === 'accept') {
+    if (!profile.reqIn.includes(target.id) || !target.reqOut.includes(profile.id)) {
+      sendErr(conn, 'That friend request is no longer there.');
+      return;
+    }
+    profile.reqIn = profile.reqIn.filter((id) => id !== target.id);
+    target.reqOut = target.reqOut.filter((id) => id !== profile.id);
+    if (!profile.friends.includes(target.id)) profile.friends.push(target.id);
+    if (!target.friends.includes(profile.id)) target.friends.push(profile.id);
+    markProfilesDirty();
+    notify();
+    return;
+  }
+  if (action === 'remove' || action === 'decline' || action === 'deny') {
+    profile.friends = profile.friends.filter((id) => id !== target.id);
+    target.friends = target.friends.filter((id) => id !== profile.id);
+    profile.reqIn = profile.reqIn.filter((id) => id !== target.id);
+    profile.reqOut = profile.reqOut.filter((id) => id !== target.id);
+    target.reqIn = target.reqIn.filter((id) => id !== profile.id);
+    target.reqOut = target.reqOut.filter((id) => id !== profile.id);
+    markProfilesDirty();
+    notify();
+    return;
+  }
+  sendErr(conn, 'That friend action is not supported.');
+}
+
+function handleLayout(conn, msg) {
+  if (!conn.ready) return;
+  const profile = conn.profile;
+  if (!Array.isArray(profile.layouts)) profile.layouts = [null, null, null];
+  while (profile.layouts.length < 3) profile.layouts.push(null);
+  const index = Number(msg.i);
+  if (!Number.isSafeInteger(index) || index < 0 || index >= 3) return;
+  if (msg.op === 'save') {
+    profile.layouts[index] = {
+      tool: profile.tool && (profile.items[profile.tool] > 0) ? profile.tool : null,
+      worn: { ...profile.worn },
+      pets: [...profile.active],
+    };
+    markProfilesDirty();
+    sendLays(conn);
+    return;
+  }
+  if (msg.op === 'use') {
+    const layout = profile.layouts[index];
+    if (!layout) { sendErr(conn, `Layout ${index + 1} is empty. Save one in your bag.`); return; }
+    const tool = layout.tool && layout.tool.startsWith('t_') && profile.items[layout.tool] > 0 ? layout.tool : null;
+    const worn = {};
+    for (const [slot, itemId] of Object.entries(layout.worn || {})) {
+      if (typeof itemId === 'string' && CLOTH_SLOTS[itemId] === slot && profile.items[itemId] > 0) worn[slot] = itemId;
+    }
+    const active = [];
+    for (const itemId of layout.pets || []) {
+      if (typeof itemId === 'string' && itemId.startsWith('p_') && profile.items[itemId] > 0 && !active.includes(itemId) && active.length < MAX_ACTIVE_PETS) active.push(itemId);
+    }
+    profile.tool = tool;
+    profile.worn = worn;
+    profile.active = active;
+    markProfilesDirty();
+    sendJson(conn, { t: 'me', me: { tool, worn, active } });
+    broadcast({ t: 'pj', p: [publicInfo(conn)] }, conn);
+    sendLays(conn);
+    return;
+  }
+}
+
+function handleGuild(conn, msg) {
+  if (!conn.ready) return;
+  if (!msg.a || msg.a === 'get') {
+    sendJson(conn, { t: 'guild', g: null, inv: [], view: false });
+    return;
+  }
+  sendErr(conn, 'Guilds are not available on this server.');
+}
+
 function handleMessage(conn, msg) {
   switch (msg.t) {
     case 'hello':
@@ -1174,6 +1998,15 @@ function handleMessage(conn, msg) {
     case 'p':
     case 'pq':
       handleMove(conn, msg);
+      break;
+    case 'mv':
+      handleMoveBreak(conn, msg);
+      break;
+    case 'pound':
+      handlePound(conn, msg);
+      break;
+    case 'warp':
+      handleWarp(conn, msg);
       break;
     case 'view':
       handleView(conn, msg);
@@ -1199,6 +2032,79 @@ function handleMessage(conn, msg) {
     case 'pets':
       handlePets(conn, msg);
       break;
+    case 'brk':
+      handleBrk(conn);
+      break;
+    case 'sup':
+      handleSup(conn);
+      break;
+    case 'board':
+      handleBoard(conn, msg);
+      break;
+    case 'pinfo':
+      handlePinfo(conn, msg);
+      break;
+    case 'ach':
+      handleAch(conn, msg);
+      break;
+    case 'rename':
+      handleRename(conn, msg);
+      break;
+    case 'prefs':
+      handlePrefs(conn, msg);
+      break;
+    case 'shop':
+      handleShop(conn, msg);
+      break;
+    case 'cc':
+      handleCreator(conn, msg);
+      break;
+    case 'friend':
+      handleFriend(conn, msg);
+      break;
+    case 'guild':
+      handleGuild(conn, msg);
+      break;
+    case 'names':
+      handleNames(conn, msg);
+      break;
+    case 'items':
+      if (conn.ready) sendJson(conn, { t: 'items', n: droppedItems });
+      break;
+    case 'secure':
+    case 'login':
+    case 'forgot':
+    case 'reset':
+    case 'email':
+      if (conn.ready) sendErr(conn, 'Accounts are not available on this server. Guests keep their items and name.');
+      break;
+    case 'trade':
+    case 'toffer':
+    case 'tans':
+    case 'tcancel':
+    case 'tsay':
+      if (conn.ready) sendErr(conn, 'Trading is not available on this server.');
+      break;
+    case 'tpa':
+      if (conn.ready) handleTpaRequest(conn, msg.name, !!msg.here);
+      break;
+    case 'tpr':
+      if (conn.ready) answerTpRequest(conn, msg.ok === true);
+      break;
+    case 'summon':
+    case 'kiss':
+      if (conn.ready) sendErr(conn, 'Pets cannot be summoned on this server.');
+      break;
+    case 'dask':
+    case 'dans':
+      if (conn.ready) sendErr(conn, 'Chess is not available on this server.');
+      break;
+    case 'report':
+      if (conn.ready) sendErr(conn, 'Reports are not available on this server.');
+      break;
+    case 'lay':
+      handleLayout(conn, msg);
+      break;
     case 'ping':
       sendJson(conn, { t: 'pong', n: msg.n });
       break;
@@ -1209,6 +2115,7 @@ function handleMessage(conn, msg) {
 
 function cleanup(conn) {
   if (conn.closed) return;
+  accruePlaytime(conn);
   conn.closed = true;
   conn.ready = false;
   clearInterval(conn.timer);
@@ -1219,16 +2126,18 @@ function cleanup(conn) {
   if (conn.id && players.get(conn.id) === conn) {
     conn.profile.x = conn.x;
     conn.profile.y = conn.y;
+    conn.profile.seen = Date.now();
     markProfilesDirty();
     players.delete(conn.id);
     console.log(`${conn.name} left (${onlineCount()} online)`);
     broadcast({ t: 'pl', i: [conn.id] });
-    broadcast({ t: 'g', left: WORLD_DIRT_TOTAL, on: onlineCount() });
+    broadcast({ t: 'g', left: worldLeft(), on: onlineCount() });
+    refreshFriends(conn.profile);
   }
   try { conn.socket.destroy(); } catch {}
 }
 
-function setupConnection(socket, url) {
+function setupConnection(socket, url, country = '') {
   const conn = {
     socket,
     ready: false,
@@ -1237,6 +2146,11 @@ function setupConnection(socket, url) {
     goSent: false,
     alive: true,
     closeTimer: null,
+    country,
+    playMark: 0,
+    lastWarp: 0,
+    lastWhisper: '',
+    tpReq: null,
     buffer: Buffer.alloc(0),
     fragments: [],
     fragOpcode: 0,
@@ -1307,7 +2221,7 @@ server.on('upgrade', (req, socket, head) => {
     + 'Connection: Upgrade\r\n'
     + `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
   );
-  const conn = setupConnection(socket, url);
+  const conn = setupConnection(socket, url, countryFromLanguage(req.headers['accept-language']));
   if (head?.length) onSocketData(conn, head);
 });
 
@@ -1332,7 +2246,16 @@ async function shutdown() {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
-  for (const conn of [...sockets]) closeSocket(conn, 1001, 'Server shutting down');
+  for (const conn of [...sockets]) {
+    if (conn.ready && conn.profile) accruePlaytime(conn);
+    if (conn.ready && conn.id && conn.profile) {
+      conn.profile.x = conn.x;
+      conn.profile.y = conn.y;
+      conn.profile.seen = Date.now();
+      profilesDirty = true;
+    }
+    closeSocket(conn, 1001, 'Server shutting down');
+  }
   server.close();
   const force = setTimeout(() => process.exit(1), 10000);
   if (force.unref) force.unref();

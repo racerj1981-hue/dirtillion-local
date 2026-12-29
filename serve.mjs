@@ -1,5 +1,7 @@
 import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createReadStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { connect as netConnect, isIP } from 'node:net';
@@ -113,6 +115,7 @@ function normalizeServer(entry, index) {
     origin: parsed.origin,
     pathPrefix,
     official: id === 'official',
+    autostart: entry.autostart === true,
   };
 }
 
@@ -144,6 +147,242 @@ try {
 } catch (error) {
   console.error(`Server config error: ${error.message}`);
   process.exit(1);
+}
+
+// ----- bundled server management -------------------------------------------
+// A server entry with "autostart": true is started with serve.mjs when its URL
+// is a local http:// address. The bundled community server is used by default.
+
+const managedServers = new Map();
+let stoppingSite = false;
+
+function loopbackHost(server) {
+  return server.hostname === '::1' ? '::1' : '127.0.0.1';
+}
+
+function canAutostart(server) {
+  return server.autostart
+    && !server.secure
+    && !server.pathPrefix
+    && (server.hostname === '127.0.0.1' || server.hostname === 'localhost' || server.hostname === '::1');
+}
+
+function requestJson(host, port, pathname, { method = 'GET', headers = {}, timeoutMs = 800 } = {}) {
+  return new Promise((resolve) => {
+    let req;
+    try {
+      req = httpRequest({ hostname: host, port, path: pathname, method, headers, timeout: timeoutMs }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { if (body.length < 8192) body += chunk; });
+        res.on('end', () => {
+          let value = null;
+          try { value = JSON.parse(body); } catch {}
+          resolve({ status: res.statusCode || 0, value });
+        });
+      });
+    } catch {
+      resolve({ status: 0, value: null });
+      return;
+    }
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve({ status: 0, value: null }));
+    req.end();
+  });
+}
+
+async function fetchBundledHealth(server, timeoutMs = 800) {
+  const host = loopbackHost(server);
+  const { status, value } = await requestJson(host, server.port, '/healthz', { timeoutMs });
+  return status === 200 && value && value.ok === true ? value : null;
+}
+
+function bindChildLogs(child, id, onErrorLine) {
+  for (const [stream, isError] of [[child.stdout, false], [child.stderr, true]]) {
+    if (!stream) continue;
+    let buffered = '';
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk) => {
+      buffered += chunk;
+      let index;
+      while ((index = buffered.indexOf('\n')) >= 0) {
+        const line = buffered.slice(0, index).replace(/\r$/, '');
+        buffered = buffered.slice(index + 1);
+        if (!line) continue;
+        if (isError && onErrorLine) onErrorLine(line);
+        (isError ? process.stderr : process.stdout).write(`[${id}] ${line}\n`);
+      }
+      if (buffered.length > 4000) buffered = buffered.slice(-4000);
+    });
+  }
+}
+
+function scheduleRestart(server, entry) {
+  if (entry.stopping || stoppingSite || entry.restartTimer) return;
+  const now = Date.now();
+  if (now - (entry.lastRestartAt || 0) > 60000) entry.attempts = 0;
+  entry.attempts = (entry.attempts || 0) + 1;
+  entry.lastRestartAt = now;
+  if (entry.attempts > 5) {
+    console.error(`[servers] ${server.id} keeps stopping. Automatic restart was stopped.`);
+    return;
+  }
+  const delay = Math.min(10000, 500 * (2 ** (entry.attempts - 1)));
+  entry.restartTimer = setTimeout(async () => {
+    entry.restartTimer = null;
+    if (entry.stopping || stoppingSite) return;
+    console.log(`[servers] Restarting ${server.name}...`);
+    try {
+      await startManagedServer(server, entry);
+    } catch (error) {
+      console.error(`[servers] Restart failed: ${error.message}`);
+      scheduleRestart(server, entry);
+    }
+  }, delay);
+}
+
+function startManagedServer(server, entry) {
+  return new Promise((resolve, reject) => {
+    const host = loopbackHost(server);
+    const token = randomBytes(24).toString('hex');
+    const script = path.join(ROOT, 'custom-server', 'server.mjs');
+    const env = { ...process.env, PORT: String(server.port), HOST: host, DIRTILLION_CONTROL_TOKEN: token };
+    let child;
+    try {
+      child = spawn(process.execPath, [script], {
+        cwd: ROOT,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    entry.child = child;
+    entry.token = token;
+    entry.host = host;
+    let lastError = '';
+    let exited = false;
+    bindChildLogs(child, server.id, (line) => { lastError = line; });
+    child.on('error', (error) => {
+      lastError = error.message;
+    });
+    child.on('exit', (code, signal) => {
+      exited = true;
+      if (entry.child === child) entry.child = null;
+      if (entry.stopping || stoppingSite) return;
+      console.error(`[servers] ${server.id} stopped unexpectedly (${signal || `code ${code}`}).`);
+      scheduleRestart(server, entry);
+    });
+
+    const deadline = Date.now() + 15000;
+    const poll = async () => {
+      if (exited) {
+        reject(new Error(`Bundled server "${server.id}" stopped before it was ready.${lastError ? ` ${lastError}` : ''}`));
+        return;
+      }
+      const health = await fetchBundledHealth(server, 700);
+      if (health && health.ok) {
+        console.log(`[servers] ${server.name} is running at ${server.displayUrl}`);
+        resolve(child);
+        return;
+      }
+      if (Date.now() > deadline) {
+        reject(new Error(`Bundled server "${server.id}" did not answer /healthz within 15 seconds.`));
+        return;
+      }
+      setTimeout(poll, 150);
+    };
+    setTimeout(poll, 120);
+  });
+}
+
+async function ensureAutostartServer(server) {
+  if (!server.autostart) return;
+  if (!canAutostart(server)) {
+    console.warn(`[servers] Cannot autostart "${server.id}": autostart needs a local http:// URL with no path.`);
+    return;
+  }
+  const health = await fetchBundledHealth(server, 700);
+  if (health && health.ok) {
+    console.log(`[servers] ${server.name} is already running at ${server.displayUrl}`);
+    return;
+  }
+  let entry = managedServers.get(server.id);
+  if (!entry) {
+    entry = { child: null, token: '', host: loopbackHost(server), restartTimer: null, attempts: 0, lastRestartAt: 0, stopping: false };
+    managedServers.set(server.id, entry);
+  }
+  await startManagedServer(server, entry);
+}
+
+async function startAutostartServers() {
+  for (const server of SERVER_CONFIG.list) {
+    if (!server.autostart) continue;
+    try {
+      await ensureAutostartServer(server);
+    } catch (error) {
+      console.error(`[servers] ${error.message}`);
+      await stopManagedServers();
+      process.exit(1);
+    }
+  }
+}
+
+function requestBundledStop(entry, server) {
+  return new Promise((resolve) => {
+    const req = httpRequest({
+      hostname: entry.host || loopbackHost(server),
+      port: server.port,
+      path: '/__shutdown',
+      method: 'POST',
+      headers: { 'x-dirtillion-token': entry.token || '', 'content-length': '0' },
+      timeout: 1500,
+    }, (res) => {
+      res.resume();
+      res.on('end', resolve);
+      res.on('error', resolve);
+    });
+    req.on('timeout', () => { req.destroy(); resolve(); });
+    req.on('error', resolve);
+    req.end();
+  });
+}
+
+async function stopManagedServers() {
+  stoppingSite = true;
+  const waits = [];
+  for (const server of SERVER_CONFIG.list) {
+    const entry = managedServers.get(server.id);
+    if (!entry) continue;
+    if (entry.restartTimer) {
+      clearTimeout(entry.restartTimer);
+      entry.restartTimer = null;
+    }
+    entry.stopping = true;
+    const child = entry.child;
+    if (!child || child.exitCode !== null) continue;
+    waits.push(new Promise((resolve) => {
+      let done = false;
+      const timers = [];
+      const finish = () => {
+        if (done) return;
+        done = true;
+        for (const timer of timers) clearTimeout(timer);
+        resolve();
+      };
+      child.once('exit', finish);
+      timers.push(setTimeout(() => {
+        if (!done) {
+          try { child.kill(); } catch {}
+        }
+      }, 2500));
+      timers.push(setTimeout(finish, 7000));
+      void requestBundledStop(entry, server);
+    }));
+  }
+  await Promise.all(waits);
 }
 
 function isBackendPath(pathname) {
@@ -260,8 +499,9 @@ function serveGameHtml(req, res, server) {
   }
   const boot = [
     `<script>window.__DT_SERVER__=${JSON.stringify(server.id)};</script>`,
+    '<style>[hidden]{display:none!important}</style>',
     '<script src="/local/boot.js"></script>',
-    '<script src="/local/ui.js" defer></script>',
+    ...(SERVER_CONFIG.list.length > 1 ? ['<script src="/local/ui.js" defer></script>'] : []),
   ].join('\n');
   const html = gameHtml.includes('</head>')
     ? gameHtml.replace('</head>', () => `${boot}\n</head>`)
@@ -593,7 +833,21 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
+await startAutostartServers();
+
 server.listen(PORT, HOST, () => {
   console.log(`Dirtillion local copy: http://${HOST}:${PORT}/`);
   console.log(`Servers: ${SERVER_CONFIG.list.map((entry) => entry.id).join(', ')} (default: ${SERVER_CONFIG.defaultId})`);
 });
+
+let closingSite = false;
+async function shutdownSite(signal) {
+  if (closingSite) return;
+  closingSite = true;
+  console.log(`Stopping Dirtillion local copy (${signal})...`);
+  server.close();
+  await stopManagedServers();
+  process.exit(0);
+}
+process.on('SIGINT', () => { void shutdownSite('SIGINT'); });
+process.on('SIGTERM', () => { void shutdownSite('SIGTERM'); });

@@ -1,6 +1,6 @@
 # Dirtillion website source mirror
 
-A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-29. Local files also add a server selector, a proxy for custom servers, and a small community server that you can put online for everyone.
+A local copy of the publicly served browser files from <https://dirtillion.com/>, fetched on 2026-12-29. Local files add a bundled community server that starts automatically, a proxy for custom servers, and an optional server selector.
 
 ## What is here
 
@@ -14,11 +14,11 @@ A local copy of the publicly served browser files from <https://dirtillion.com/>
 - `custom-server/server.mjs` and `custom-server/game-data.mjs` — a standalone community game server with no dependencies, and its pack, item, and price data from the game client
 - `render.yaml` — Render Blueprint for putting the community server online
 
-Query strings are omitted from local file names. All mirrored site files are otherwise unchanged. `serve.mjs` adds two local scripts to the game HTML when it serves the page; the saved `index.html` file is not changed.
+Query strings are omitted from local file names. All mirrored site files are otherwise unchanged. `serve.mjs` adds local scripts and one CSS rule to the game HTML when it serves the page; the saved `index.html` file is not changed. With one configured server, the injected page has no visible local controls and matches the live site.
 
 ## What is not here
 
-The original TypeScript source, source maps, official server code, accounts, chat history, voice service, payments, and replay data are not published by the site and are not in this copy. The three JavaScript files are the site's minified bundles, not unminified source. The community server in `custom-server/` is a separate, simple server built from the public game protocol. It is not the official Dirtillion server.
+The original TypeScript source, source maps, official server code, accounts, chat history, voice service, payments, and replay data are not published by the site and are not in this copy. The three JavaScript files are the site's minified bundles, not unminified source. The community server in `custom-server/` is a separate server built from the public game protocol. It is not the official Dirtillion server.
 
 The game, art, and audio belong to their respective authors. Sound credits are in `assets/sfx/LICENSES.md`.
 
@@ -32,36 +32,48 @@ This copy is tested with Bun. Node.js is not required.
 
 Open <http://127.0.0.1:8080/>. Set `DIRTILLION_PORT` to use another port, for example `DIRTILLION_PORT=8090 bun serve.mjs`.
 
-`serve.mjs` serves the mirrored files from this folder. It also passes the game's live server routes through to the selected server:
+`serve.mjs` serves the mirrored files from this folder. It also:
 
-- WebSocket `/ws` and `/ws/<region>`
-- `/room`
-- `/api/*`
-- `/replay/*`
+- Starts the bundled community server at `http://127.0.0.1:9000/` because `servers.json` marks it `"autostart": true`. The game page and WebSocket traffic use that server by default.
+- Restarts the community server if it stops unexpectedly, and stops it cleanly (with a final save) when `serve.mjs` stops.
+- Passes the game's server routes through to the selected server: WebSocket `/ws` and `/ws/<region>`, `/room`, `/api/*`, and `/replay/*`.
+- Shows the server picker controls only when `servers.json` has more than one server. With the default single server, the game page matches the live site.
 
-The default server is `https://dirtillion.com`. The game needs internet access to reach that server. If the selected server is down or the computer is offline, the game stays on its loading screen. The loading screen has a **Change server** button for choosing another server.
+No internet connection is needed for local play. If you add an `https://` server, `serve.mjs` proxies to it as before. The **Servers** page at <http://127.0.0.1:8080/servers> is always available.
 
-## Community server (play with everyone)
+## Community server
 
 `custom-server/server.mjs` is a small standalone server. It serves the game files and one shared world, so any player can open its URL in a browser and play. It needs Node.js 18 or later, or Bun. It has no npm dependencies.
 
 What it does:
 
 - Shared terrain and digging for all connected players
-- Player movement, names, and global chat
-- Shared world and guest profiles saved to disk, so they survive restarts and deploys when the data folder is on a persistent disk
-- All 228 standard tools, clothes, and pets in packs. Pack odds match the game, including luck from worn clothes and active lucky pets. Pack prices match the game, including clothing discounts.
-- Tools and clothes can be equipped and unequipped. Pets can be selected in the inventory.
-- Scrapping: scrap spare items for dirt, or use one spare item to help pay for a pack
-- Online player count
+- Player movement, names, player tags, and global chat
+- Guest profiles saved to disk, including position, items, dirt, worn clothes, active pets, home preferences, friends, and name-change time
+- Packs: all 228 standard tools, clothes, and pets, with the game's odds, luck, prices, discounts, and scrap values
+- Equipping tools and clothes, selecting pets in the inventory, and scrapping spare items for dirt or toward a pack
+- Profile panel: dirt broken, time played, items found, join date, ranks, and name change
+- Leaderboards: dirt broken, time played, countries, and guilds (guild list is empty because guilds are not available)
+- Achievements panel: shows every achievement and its goal. Progress and unlocks are not tracked, so it lists 0 earned.
+- Friends: send, accept, remove, and cancel requests, with online status and saved relationships
+- Preferences: hide teleport requests and hide trade requests are saved
+- Teleporting from the map, plus chat commands for help, rules, friends, private messages, teleport requests, and prefs
+- Three saved outfit layouts in the bag: save the current tool, clothes, and pets, then restore them later
+- Content Creator panel: shows the application form instead of hanging, and explains that applications are closed
+- Player cards for yourself and other players; searching names in chat commands
+- Movement digging (dash and boots) and ground pounds with pound boots persist and give dirt
+- Hiding buttons and dialogs that the client marks as hidden (the live stylesheet otherwise overrides some of them)
+- Online player count and world dirt left
 
 What it does not do:
 
-- No accounts, friends, guilds, trading, voice chat, leaderboards, events, layouts, pet summoning, or replays
-- No tool levels, tool special powers, auto-scrap, or set bonuses. Each hit breaks one block and gives 1 dirt.
-- Extra dirt yield, multi-block hits, crit, echo, set bonuses, pet digging, and pet bag size are not applied by the server.
+- No accounts. Profiles are guests on this computer. Sign-in, sign-up, password reset, and e-mail forms show a message instead of changing the profile.
+- No guilds, trading, voice chat, events, pet summoning, replays, chess, Shop purchases, or Content Creator applications. These controls either show a message or are disabled by the guest profile state.
+- No tool levels, tool special powers, auto-scrap, or set bonuses. Each normal hit breaks one block and gives 1 dirt. Multi-block tool shapes, extra yield, crit, echo, set bonuses, pet digging, and pet bag size are not applied.
 - Pets can be selected in the inventory. Active pets add their luck to pack odds, but they do not appear or dig in the world.
-- Chat is Global only. Messages typed in the Guild and Friends tabs are ignored.
+- Achievements are not tracked.
+- Chat is Global only. Typing in the Guild or Friends tab shows a message; those channels are not separate here.
+- Guild names and guild levels do not exist, so the guild leaderboard is empty.
 - World and guest profiles are saved to disk while the server runs: at most about once every 2 seconds while changes continue, and once more on a normal stop. A crash, forced kill, or power loss can lose the last few seconds of changes.
 - Saved data lives in `data/` by default, or in `DATA_DIR`. On Render without a persistent disk, this folder is temporary: sleeping, restarts, and deploys clear the saved world and guest profiles.
 - If saved files cannot be read, the server logs an error and turns saving off so it does not overwrite them. If a save fails, it logs the error and tries again after the save delay.
@@ -84,6 +96,8 @@ Health check: <http://127.0.0.1:9000/healthz>. With Node.js, run `node custom-se
 
 The server creates `DATA_DIR` and saves the shared world (`world.json`) and guest profiles (`profiles.json`) there. Stop and start the server to keep them. Delete the folder contents, or set `DATA_DIR` to another folder, to start with fresh data. The default `data/` folder is ignored by git. If the folder cannot be created or the saved files cannot be read, the server still runs, but it logs an error and turns saving off. If a save fails, it logs the error and tries again.
 
+When run by `serve.mjs`, the child server gets HOST `127.0.0.1` and a random shutdown token in `DIRTILLION_CONTROL_TOKEN`. The token protects `/__shutdown` so only the parent process can ask it to save and stop. Do not set that variable yourself.
+
 ### Put it online with Render (free plan)
 
 1. In [Render](https://dashboard.render.com), sign in with GitHub. Allow Render to read the private repo `racerj1981-hue/dirtillion-local` (install the Render GitHub App for this repo).
@@ -92,17 +106,12 @@ The server creates `DATA_DIR` and saves the shared world (`world.json`) and gues
 4. When the deploy finishes, copy the service URL, for example `https://dirtillion-racerj.onrender.com`. Open it to test. If Render says the name is taken, change `name:` in `render.yaml` to another name, push, and deploy again.
 5. Share the URL. Everyone can open it in a browser and play together. No local copy is needed.
 
-To make your local copy use this server by default, add it to `servers.json`, restart `serve.mjs`, and open <http://127.0.0.1:8080/servers>:
+To make your local copy use this server instead of the bundled one, edit `servers.json` and set the community URL to your Render URL:
 
 ```json
 {
   "default": "community",
   "servers": [
-    {
-      "id": "official",
-      "name": "Official Dirtillion",
-      "url": "https://dirtillion.com"
-    },
     {
       "id": "community",
       "name": "Community Server",
@@ -112,7 +121,7 @@ To make your local copy use this server by default, add it to `servers.json`, re
 }
 ```
 
-Replace `https://dirtillion-racerj.onrender.com` with your real Render URL. Each push to `main` deploys again.
+Replace `https://dirtillion-racerj.onrender.com` with your real Render URL, remove `"autostart": true` (it is local-only), and restart `serve.mjs`. Each push to `main` deploys again. If you want both the local and online servers in the picker, add both entries and keep `"autostart": true` on the local one. With more than one entry, the **Servers** button appears again.
 
 Render free plan notes:
 
@@ -154,32 +163,33 @@ The server writes `world.json` and `profiles.json` under `/var/data`. Render kee
 
 ## Custom servers
 
-`servers.json` lists the servers in the picker. It starts with the official server:
+The default `servers.json` uses only the bundled community server:
 
 ```json
 {
-  "default": "official",
+  "default": "community",
   "servers": [
     {
-      "id": "official",
-      "name": "Official Dirtillion",
-      "url": "https://dirtillion.com"
+      "id": "community",
+      "name": "Community Server",
+      "url": "http://127.0.0.1:9000",
+      "autostart": true
     }
   ]
 }
 ```
 
-To add a custom server, add an entry to `servers.json`, restart `serve.mjs`, and open <http://127.0.0.1:8080/servers>:
+To add another custom server, add an entry to `servers.json`, restart `serve.mjs`, and open <http://127.0.0.1:8080/servers>:
 
 ```json
 {
   "id": "my-server",
   "name": "My Server",
-  "url": "http://127.0.0.1:9000"
+  "url": "http://127.0.0.1:9001"
 }
 ```
 
-You can also use the **Servers** button at the top left of the game. **Play on this server** sets the choice for this local copy and opens the game.
+With two or more servers, a **Servers** button appears at the top left and a **Change server** link appears on the loading screen. **Play on this server** sets the choice for this local copy and opens the game.
 
 Server rules:
 
@@ -187,8 +197,10 @@ Server rules:
 - `name`: 1-60 characters, shown in the picker.
 - `url`: an `http://` or `https://` address. Do not add a query string or hash. A path prefix, such as `https://example.com/dirtillion`, is allowed.
 - `default`: the id of the server used before a choice is saved. It must exist in `servers`.
+- `autostart`: optional. When `true` and `url` is a local `http://` address (`127.0.0.1`, `localhost`, or `::1`) with no path, `serve.mjs` starts `custom-server/server.mjs` on that port with `HOST=127.0.0.1` and waits for `/healthz`. Other entries are ignored with a warning. The child is stopped when `serve.mjs` exits. If a community server already answers `/healthz` on that port, it is reused and not stopped by this process.
 - A custom server must speak Dirtillion's server protocol: WebSocket `/ws` and `/ws/<region>`, plus `/room`, `/api/*` and `/replay/*`. `custom-server/server.mjs` does this.
-- For `https://` servers, the TLS certificate must be trusted by Bun. Plain `http://` works for local servers.
+- For `https://` servers, the TLS certificate must be trusted by your runtime. Plain `http://` works for local servers.
+- An official server entry is not included by default. If you want to play on `https://dirtillion.com`, add it yourself as an entry named `official` with that URL.
 
 Login tokens are stored separately for each server id. A game page keeps using the server that loaded it, even if another tab changes the selection. A custom server cannot read the token from another server. The token name in the client stays `dt.token`.
 
@@ -196,4 +208,4 @@ Advanced settings:
 
 - `DIRTILLION_SERVERS`: path to another server list file. Default: `servers.json`.
 - `DIRTILLION_DEFAULT_SERVER`: id to use when no server cookie is set. This overrides `default` in the file.
-- `DIRTILLION_PORT`: local port. Default: `8080`.
+- `DIRTILLION_PORT`: local website port. Default: `8080`. The bundled community server port comes from its URL in `servers.json` (default `9000`).
