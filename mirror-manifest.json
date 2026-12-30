@@ -1,21 +1,21 @@
 {
   "source": "https://dirtillion.com/",
-  "fetchedAt": "2026-12-30T16:19:25.028Z",
+  "fetchedAt": "2026-12-30T19:09:00.341Z",
   "files": [
     {
       "url": "/",
       "file": "index.html",
       "status": 200,
-      "bytes": 25735,
-      "sha256": "08fa4cf4b0002d9145d73a9bcbe915f2e99f66801c336a720e4771efd80f1afc",
+      "bytes": 25960,
+      "sha256": "6063d1e79ff980799eb465c06ffb45e49c1f8f6fcd354fb5a525764690a4ee6d",
       "contentType": "text/html; charset=utf-8"
     },
     {
       "url": "/about",
       "file": "about/index.html",
       "status": 200,
-      "bytes": 4488,
-      "sha256": "a3833a15d078759e9267828180bcced73670fe079a5c6acfbbbbe58060256ee1",
+      "bytes": 6332,
+      "sha256": "be0e083cbbe603d36f0e3a8eda9516d8950c1147e2297012aaf1e5b739535d25",
       "contentType": "text/html; charset=utf-8"
     },
     {
@@ -35,27 +35,27 @@
       "contentType": "text/plain; charset=utf-8"
     },
     {
-      "url": "/style.css?v=60c07cf618",
+      "url": "/style.css?v=a2d2cade55",
       "file": "style.css",
       "status": 200,
-      "bytes": 165456,
-      "sha256": "60c07cf618f40c64ff881487701df090c3748acf1abb9a22da44592b87b94118",
+      "bytes": 166502,
+      "sha256": "a2d2cade553c185df627adbbe6acaa19dda436440743ce1200671a56464c02bf",
       "contentType": "text/css; charset=utf-8"
     },
     {
-      "url": "/main.js?v=ea34c3d187",
+      "url": "/main.js?v=3f34bea576",
       "file": "main.js",
       "status": 200,
-      "bytes": 2255729,
-      "sha256": "ea34c3d187dc95bef80c14d6506e2aa587c52cdcfca2fbd0bd29a68cf7013a48",
+      "bytes": 2377672,
+      "sha256": "3f34bea57688054c6002266f11bac1065c72dad47263ab42968ef332e5aeefcd",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
       "url": "/spritework.js",
       "file": "spritework.js",
       "status": 200,
-      "bytes": 524052,
-      "sha256": "8f3ddb5238730132787664b17acdf968cbeae03b54d50ca3345094bc4f67a738",
+      "bytes": 555958,
+      "sha256": "c3243f3d57203286e5b720179af66301d88d869fbd2413dc3a6aafe7459d9633",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
@@ -3959,7 +3959,7 @@
   ],
   "summary": {
     "downloaded": 483,
-    "totalBytes": 10254879,
+    "totalBytes": 10411843,
     "core": 16,
     "sounds": 210,
     "flags": 257,

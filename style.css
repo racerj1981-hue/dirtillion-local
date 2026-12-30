@@ -190,7 +190,13 @@ button { font: inherit; }
 .mod, #chat-log b.mod { position: relative; white-space: nowrap; color: #cf9bff; }
 .mod.dev, #chat-log b.mod.dev { color: #ffffff; }
 .mod.lit, #chat-log b.mod.lit { color: transparent; text-shadow: none; }
-.mod > canvas { position: absolute; pointer-events: none; max-width: none; }
+.mod > canvas, .rtag > canvas { position: absolute; pointer-events: none; max-width: none; }
+/* round 98: MOD, DEV before a staff name; .rl: the band under it in the info window */
+.rtag { display: inline-block; flex: none; position: relative; width: 1.24em; height: .65em; margin-right: .3em; }
+#pc-name .rtag { margin-right: 0 !important; }
+.rl { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 10px; padding: 7px 10px 8px; font-size: 22px; line-height: 1; clip-path: var(--s1); }
+.rl[data-r="1"] { background: #7233f0; color: #fff; box-shadow: inset 0 3px 0 #b88bff, inset 0 -3px 0 #4c1cae; }
+.rl[data-r="2"] { background: linear-gradient(100deg, #fff, #d2efff 30%, #ffe6f8 55%, #fff6d6 75%, #e2fff0); color: #141a2e; box-shadow: inset 0 3px 0 #fff, inset 0 -3px 0 #8fb8dc; }
 #chat-log b.dd { color: #ff3b30; }
 #lb-list li .v { color: var(--dirt); font-size: 17px; }
 #lb-list li img, .fr img, .fq img, #pi-name img, #pf-name img { width: 18px; height: 13px; image-rendering: pixelated; margin-right: 6px; }
@@ -227,6 +233,7 @@ button { font: inherit; }
 #profile.set #pf-set { display: block; }
 #pf-set .sec { margin-top: 14px; }
 #pf-set .sec:first-child { margin-top: 2px; }
+#set-still-v { margin-left: auto; font-size: 20px; line-height: 1; letter-spacing: normal; text-transform: none; color: var(--txt); }
 #pf-set .seg { display: flex; gap: 6px; }
 #pf-set .seg .tab { flex: 1; font-size: 18px; }
 .vols { display: grid; gap: 4px; }
@@ -1550,6 +1557,8 @@ i.glogo.wait { background: none; }
 .sh-pics canvas { display: block; width: 48px; height: 48px; }
 #sh-kind { display: flex; gap: 6px; }
 #sh-kind .tab { flex: 1; font-size: 18px; }
+#sh-kind .shut { opacity: .4; cursor: not-allowed; }   /* (round 98: a click says why) */
+#shb-body .sec { margin: 12px 0 6px; } #shb-body .sec:first-child { margin-top: 0; }
 #sh-title { font-weight: normal; color: #ff9be0; }
 .modal textarea { font: inherit; font-size: 18px; line-height: 1.25; padding: 8px 10px; border: 0; resize: vertical; min-height: 90px; background: #0d1027; color: var(--txt); outline: none; clip-path: var(--s1); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #2f386c; }
 .modal textarea:focus { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #5664a8; }

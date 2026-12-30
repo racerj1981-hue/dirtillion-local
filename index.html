@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dirtillion">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/style.css?v=60c07cf618">
+<link rel="stylesheet" href="/style.css?v=a2d2cade55">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -221,6 +221,9 @@
         <div class="seg" data-ui="bub"><button class="btn tab" data-v="0">Small</button><button class="btn tab" data-v="1">Medium</button><button class="btn tab" data-v="2">Large</button></div>
         <h4 class="sec"><span>Rare drop banner</span></h4>
         <div class="seg" data-ui="news"><button class="btn tab" data-v="0">On</button><button class="btn tab" data-v="1">Off</button></div>
+        <!-- round 98: up to which rarity items come out of a pack without their animation -->
+        <h4 class="sec"><span>Skip item animations</span><small id="set-still-v"></small></h4>
+        <div id="set-still"></div>
         <!-- round 58: only for who has both stars -->
         <div id="set-purple" hidden>
           <h4 class="sec"><span>Hollow Purple scene</span></h4>
@@ -334,6 +337,6 @@
 <div id="loading"><b>Dirtillion</b></div>
 <!-- kicked, banned, or the world was reset -->
 <div id="stopped"><div class="box panel"><b>Dirtillion</b><p></p><button id="stop-again" class="btn gold">Play again</button></div></div>
-<script type="module" src="/main.js?v=ea34c3d187"></script>
+<script type="module" src="/main.js?v=3f34bea576"></script>
 </body>
 </html>
