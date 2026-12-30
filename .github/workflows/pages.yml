@@ -86,6 +86,13 @@ jobs:
         with:
           path: _site
 
+      # The deploy step looks up the artifact by name right away, and a new artifact can
+      # take a few seconds to show up in the API. Without this wait, deploy-pages sometimes
+      # fails with "No artifacts named github-pages were found".
+      - name: Wait for the uploaded site to settle
+        if: steps.sync.outputs.changed == 'true'
+        run: sleep 15
+
       - name: Deploy to GitHub Pages
         id: deployment
         if: steps.sync.outputs.changed == 'true'
