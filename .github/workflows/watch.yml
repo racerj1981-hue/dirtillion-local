@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: 'How long this watch run should work, in minutes (max 345)'
-        default: '330'
+        description: 'How long this watch run should work, in minutes (max 320)'
+        default: '320'
       poll_seconds:
         description: 'Seconds between checks of the live home page'
         default: '120'
       renew:
-        description: 'Start a new watch run before this one ends (true or false)'
+        description: 'Queue the next watch run at the start of this run (true or false)'
         default: 'true'
 
 # Starting workflows through the GitHub API needs actions: write.
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 # One watch at a time. A new watch run waits for the old one to finish, so the
-# replacement started near the end of a run leaves no gap and no overlap.
+# successor queued at the start of each run leaves no gap and no overlap.
 concurrency:
   group: game-update-watch
   cancel-in-progress: false
@@ -29,8 +29,9 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    # GitHub stops a job after 6 hours. The default watch is 5 hours 30 minutes, which
-    # leaves time to start the next watch run before this job ends.
+    # GitHub stops a job after 6 hours. A watch run works for 5 hours 20 minutes at most,
+    # which leaves time for a last refresh and for the next watch run to start well
+    # before this job ends.
     timeout-minutes: 355
     steps:
       - name: Check out the repository

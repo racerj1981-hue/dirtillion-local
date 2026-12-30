@@ -1,7 +1,7 @@
 // Watches the live Dirtillion home page while this job runs. When the live page differs
 // from the mirror in the repository, it starts the Pages workflow to refresh and deploy
-// the mirror. Before the job reaches the GitHub Actions time limit, it starts a new watch
-// run, so updates keep getting picked up even when GitHub's own timer does not run.
+// the mirror. At the start it queues the next watch run, so updates keep getting picked
+// up even when GitHub's own timer does not run.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -26,9 +26,13 @@ function num(value, fallback, min, max) {
   return Math.min(max, Math.max(min, parsed));
 }
 
-const minutes = num(process.env.WATCH_MINUTES, 330, 0, 345);
+// The job stops at 355 minutes. A watch run of at most 320 minutes leaves time for a
+// last refresh and for the next watch run to start well before that limit.
+const MAX_MINUTES = 320;
+const minutes = num(process.env.WATCH_MINUTES, MAX_MINUTES, 0, MAX_MINUTES);
 const pollSeconds = num(process.env.WATCH_POLL_SECONDS, 120, 1, 900);
 const renew = String(process.env.WATCH_RENEW ?? 'true').trim().toLowerCase() !== 'false';
+const startupCheck = String(process.env.WATCH_STARTUP_CHECK ?? 'true').trim().toLowerCase() !== 'false';
 const markerWaitSeconds = num(process.env.WATCH_MARKER_WAIT_SECONDS, 240, 1, 1200);
 const markerPollSeconds = num(process.env.WATCH_MARKER_POLL_SECONDS, 10, 0.1, 120);
 const maxAttempts = Math.round(num(process.env.WATCH_MAX_ATTEMPTS, 3, 1, 10));
@@ -172,12 +176,18 @@ async function refresh(markerBefore) {
   return false;
 }
 
-// Starts the next watch run before this one ends. The workflow's concurrency group makes
-// the new run wait until this run finishes, so there is no gap and no overlap.
+// Queues the next watch run. The workflow's concurrency group makes the new run wait
+// until this run finishes, so there is no gap and no overlap. Because this runs at the
+// start of a watch run, a waiting successor exists even if this run is canceled or
+// stopped early.
 async function renewRun() {
-  // Never renew with a run shorter than a minute. A chain of tiny runs would start new
-  // runs back to back.
-  const inputs = { minutes: String(Math.max(1, minutes)), poll_seconds: String(pollSeconds), renew: 'true' };
+  // Never renew with a run shorter than a minute or a poll shorter than a minute. A
+  // chain of tiny runs or very fast polls would put a steady load on the live site.
+  const inputs = {
+    minutes: String(Math.min(MAX_MINUTES, Math.max(1, minutes))),
+    poll_seconds: String(Math.max(60, pollSeconds)),
+    renew: 'true',
+  };
   for (let attempt = 1; attempt <= renewAttempts; attempt++) {
     try {
       await dispatch(SELF_WORKFLOW, inputs);
@@ -191,6 +201,30 @@ async function renewRun() {
   return false;
 }
 
+// Starts one Pages run when the mirror already matches the live page. That run compares
+// the built site with .pages-deployed: it deploys again if an earlier deploy failed, and
+// deploys nothing when the copy is current.
+async function healthCheck() {
+  let origin;
+  let live;
+  try {
+    origin = readOrigin();
+    live = await readLive();
+  } catch (error) {
+    log(`could not read the state for the deploy health check: ${error?.message || error}`);
+    return false;
+  }
+  if (!live || !origin.indexHash || live.hash !== origin.indexHash) return false;
+  try {
+    await dispatch(REFRESH_WORKFLOW, null);
+    log(`started ${REFRESH_WORKFLOW} to check that the deployed site is current`);
+    return true;
+  } catch (error) {
+    log(`could not start the deploy health check: ${error?.message || error}`);
+    return false;
+  }
+}
+
 async function main() {
   const deadline = Date.now() + minutes * 60 * 1000;
   log(`watching ${LIVE_URL} for ${minutes} min (poll ${pollSeconds}s, renew ${renew})`);
@@ -200,6 +234,16 @@ async function main() {
   } catch (error) {
     log(`could not read the repository at start: ${error?.message || error}`);
   }
+
+  // Queue the next watch run now, not at the end of this run, so a waiting successor
+  // exists even if this run is canceled or stopped. If starting it fails, try again
+  // before this run ends.
+  let successor = false;
+  if (renew) {
+    successor = await renewRun();
+    if (!successor) log('could not start the next watch run yet; will try again before this run ends');
+  }
+  if (startupCheck) await healthCheck();
 
   // When set, a changed live page has not reached the deployed Pages site yet. The
   // marker from before the change stays the test for success until a deploy lands.
@@ -251,13 +295,13 @@ async function main() {
     await sleep(Math.min(pollSeconds * 1000, remaining));
   }
 
-  if (renew) {
-    if (!(await renewRun())) {
-      log('could not start the next watch run');
-      process.exitCode = 1;
-    }
-  } else {
+  if (!renew) {
     log('watch finished; renew is off');
+  } else if (successor) {
+    log(`watch finished; the next watch run is waiting (${SELF_WORKFLOW})`);
+  } else if (!(await renewRun())) {
+    log('could not start the next watch run');
+    process.exitCode = 1;
   }
 }
 
