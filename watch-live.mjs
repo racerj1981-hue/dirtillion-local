@@ -69,9 +69,11 @@ function readOrigin() {
     };
     const index = show('index.html');
     const marker = show('.pages-deployed');
+    const version = index ? index.toString('utf8').match(/main\.js\?v=([0-9A-Za-z]+)/)?.[1] || null : null;
     cachedOrigin = {
       tip,
       indexHash: index ? sha256(index) : null,
+      version,
       marker: marker ? marker.toString('utf8').trim() || null : null,
     };
     cachedTip = tip;
@@ -81,8 +83,11 @@ function readOrigin() {
 
 async function readLive() {
   try {
+    // Use the same Accept header as sync.mjs. The live site sends a different page to
+    // browsers (Accept: text/html) than to plain fetches, and the mirror holds the plain
+    // page that sync.mjs saves.
     const res = await fetch(LIVE_URL, {
-      headers: { 'cache-control': 'no-cache', pragma: 'no-cache', accept: 'text/html' },
+      headers: { 'cache-control': 'no-cache', pragma: 'no-cache', accept: '*/*' },
       redirect: 'follow',
       signal: AbortSignal.timeout(30000),
     });
@@ -96,7 +101,12 @@ async function readLive() {
       return null;
     }
     const body = Buffer.from(await res.arrayBuffer());
-    return { hash: sha256(body) };
+    const version = body.toString('utf8').match(/main\.js\?v=([0-9A-Za-z]+)/)?.[1] || null;
+    if (!version) {
+      log('live page does not look like the game page; will retry');
+      return null;
+    }
+    return { hash: sha256(body), version };
   } catch (error) {
     log(`live site check failed (${error?.message || error}); will retry`);
     return null;
@@ -186,7 +196,7 @@ async function main() {
   log(`watching ${LIVE_URL} for ${minutes} min (poll ${pollSeconds}s, renew ${renew})`);
   try {
     const origin = readOrigin();
-    log(`mirror home page ${short(origin.indexHash)} (${origin.tip.slice(0, 7)}); deployed fingerprint ${short(origin.marker)}`);
+    log(`mirror home page ${short(origin.indexHash)} (${origin.version ? `v${origin.version}` : 'no version'}, ${origin.tip.slice(0, 7)}); deployed fingerprint ${short(origin.marker)}`);
   } catch (error) {
     log(`could not read the repository at start: ${error?.message || error}`);
   }
@@ -198,24 +208,39 @@ async function main() {
   while (Date.now() < deadline) {
     try {
       const origin = readOrigin();
+      const hadPending = Boolean(pending);
+      if (!pending) {
+        const live = await readLive();
+        if (live && origin.indexHash && live.hash !== origin.indexHash) {
+          const liveVer = live.version ? ` v${live.version}` : '';
+          const mirrorVer = origin.version ? ` v${origin.version}` : '';
+          log(`live site changed (live ${short(live.hash)}${liveVer}, mirror ${short(origin.indexHash)}${mirrorVer}); starting ${REFRESH_WORKFLOW}`);
+          pending = { markerBefore: origin.marker, indexHashBefore: origin.indexHash };
+        } else if (live && !origin.indexHash) {
+          log('the repository has no index.html on the branch; will retry');
+        } else if (live) {
+          const ver = live.version ? `, v${live.version}` : '';
+          log(`live home page matches the mirror (${short(live.hash)}${ver})`);
+        }
+      }
       if (pending) {
         if (origin.marker && origin.marker !== pending.markerBefore) {
           log(`new Pages site is deployed (fingerprint ${short(origin.marker)}, mirror ${short(origin.indexHash)})`);
           pending = null;
         } else {
-          log(`waiting for ${REFRESH_WORKFLOW} to deploy the new site`);
-          if (await refresh(pending.markerBefore)) pending = null;
-        }
-      } else {
-        const live = await readLive();
-        if (live && origin.indexHash && live.hash !== origin.indexHash) {
-          log(`live site changed (live ${short(live.hash)}, mirror ${short(origin.indexHash)}); starting ${REFRESH_WORKFLOW}`);
-          pending = { markerBefore: origin.marker };
-          if (await refresh(pending.markerBefore)) pending = null;
-        } else if (live && !origin.indexHash) {
-          log('the repository has no index.html on the branch; will retry');
-        } else if (live) {
-          log(`live home page matches the mirror (${short(live.hash)})`);
+          if (hadPending) log(`waiting for ${REFRESH_WORKFLOW} to deploy the new site`);
+          if (await refresh(pending.markerBefore)) {
+            pending = null;
+          } else {
+            // If the mirror did not change and the live page now matches it, the earlier
+            // difference was a one-time response and there is nothing to deploy.
+            const liveNow = await readLive();
+            const now = readOrigin();
+            if (now.indexHash === pending.indexHashBefore && liveNow && liveNow.hash === now.indexHash) {
+              log('live home page matches the mirror again; nothing to deploy');
+              pending = null;
+            }
+          }
         }
       }
     } catch (error) {
