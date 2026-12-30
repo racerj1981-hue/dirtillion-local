@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMirrorFile } from './sync.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MANIFEST_FILE = path.join(ROOT, 'mirror-manifest.json');
@@ -9,39 +10,15 @@ const HOST_FILE = path.join(ROOT, 'pages-host.js');
 const OUT = path.join(ROOT, '_site');
 const DEFAULT_BASE = '/dirtillion-local/';
 
-// The site files that are part of the public page. Everything else in the repository
-// (serve.mjs, sync.mjs, mirror-manifest.json, .git) stays out of the Pages build.
-const TOP_LEVEL = new Set([
-  'index.html',
-  'about/index.html',
-  'manifest.webmanifest',
-  'robots.txt',
-  'style.css',
-  'main.js',
-  'spritework.js',
-  'voice.js',
-]);
-
 function normalizeBase(value) {
   let base = String(value || DEFAULT_BASE).trim();
   if (!base.startsWith('/')) base = `/${base}`;
   if (!base.endsWith('/')) base = `${base}/`;
   base = base.replace(/\/{2,}/g, '/');
-  if (!/^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(base)) {
+  if (!/^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/)*$/.test(base)) {
     throw new Error(`PAGES_BASE must be a URL path such as /dirtillion-local/ (got "${value}")`);
   }
   return base;
-}
-
-function isSiteFile(file) {
-  if (typeof file !== 'string') return false;
-  if (TOP_LEVEL.has(file)) return true;
-  if (!file.startsWith('assets/') && !file.startsWith('flags/')) return false;
-  return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(file)
-    && !file.includes('..')
-    && !file.includes('//')
-    && !file.endsWith('/')
-    && path.posix.normalize(file) === file;
 }
 
 // HTML and CSS use paths from the site root (/assets/...). On a project page the site
@@ -123,9 +100,10 @@ function checkCssPaths(text, file, base) {
 async function main() {
   const base = normalizeBase(process.env.PAGES_BASE || DEFAULT_BASE);
   const manifest = JSON.parse(await readFile(MANIFEST_FILE, 'utf8'));
+  // isMirrorFile (from sync.mjs) keeps project files out of the Pages build.
   const files = (Array.isArray(manifest.files) ? manifest.files : [])
     .map((entry) => entry?.file)
-    .filter(isSiteFile);
+    .filter(isMirrorFile);
 
   for (const required of ['index.html', 'main.js', 'style.css', 'about/index.html']) {
     if (!files.includes(required)) {

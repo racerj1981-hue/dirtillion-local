@@ -55,8 +55,9 @@ const TYPE_HINTS = {
 };
 
 // Mirror files can only live at the fixed top-level paths or under assets/ and flags/.
-// This keeps project files such as serve.mjs, sync.mjs, and .git private.
-function isAllowedFile(file) {
+// This keeps project files such as serve.mjs, sync.mjs, and .git private. The Pages
+// build uses the same rule, so both always agree on which files are public site files.
+export function isMirrorFile(file) {
   if (typeof file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(file)) return false;
   if (file.includes('..') || file.includes('//') || file.endsWith('/')) return false;
   if (CORE_FILES.has(file) || OPTIONAL_FILES.has(file)) return true;
@@ -117,7 +118,7 @@ function collectAssetRefs(text, add) {
   let match;
   while ((match = re.exec(text))) {
     const file = match[1].slice(1);
-    if (isAllowedFile(file)) add(file);
+    if (isMirrorFile(file)) add(file);
   }
 }
 
@@ -289,12 +290,12 @@ export async function syncMirror({ quick = false } = {}) {
   for (const file of extraScripts) wanted.set(file, scriptPaths.get(file));
   for (const entry of oldFiles) {
     const file = entry?.file;
-    if (isAllowedFile(file) && !CORE_FILES.has(file) && !wanted.has(file)) wanted.set(file, `/${file}`);
+    if (isMirrorFile(file) && !CORE_FILES.has(file) && !wanted.has(file)) wanted.set(file, `/${file}`);
   }
   for (const entry of skipped.values()) {
     if (typeof entry.url !== 'string' || !entry.url.startsWith('/')) continue;
     const file = entry.url.slice(1).split('?')[0];
-    if (isAllowedFile(file) && !CORE_FILES.has(file) && !wanted.has(file)) wanted.set(file, `/${file}`);
+    if (isMirrorFile(file) && !CORE_FILES.has(file) && !wanted.has(file)) wanted.set(file, `/${file}`);
   }
   for (const text of Object.values(texts)) {
     collectAssetRefs(text, (file) => {
@@ -331,7 +332,7 @@ export async function syncMirror({ quick = false } = {}) {
   const removed = [];
 
   for (const [file, result] of results) {
-    if (!isAllowedFile(file)) continue;
+    if (!isMirrorFile(file)) continue;
     const old = oldEntries.get(file) || null;
     const filePath = path.join(ROOT, ...file.split('/'));
 

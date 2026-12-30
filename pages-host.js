@@ -67,17 +67,28 @@
     return nativeFetch(input, init);
   };
 
-  // Links the game builds in chat (such as /about) use paths from the site root.
-  // Move them under the Pages base path just before the browser follows them. Links that
-  // already include the base path stay as they are.
-  const fixRootLink = (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-    if (!link) return;
+  // Links the game builds in chat (such as /about or a replay link) use paths from the
+  // site root. Move them under the Pages base path as soon as they appear, and again just
+  // before the browser follows them. Links that already include the base path stay as-is.
+  const fixLink = (link) => {
     const href = link.getAttribute('href');
     if (href && href.startsWith('/') && !href.startsWith('//') && !href.startsWith(BASE)) {
       link.setAttribute('href', `${BASE}${href.slice(1)}`);
     }
   };
-  document.addEventListener('click', fixRootLink, true);
-  document.addEventListener('auxclick', fixRootLink, true);
+  const fixEventLink = (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (link) fixLink(link);
+  };
+  document.addEventListener('click', fixEventLink, true);
+  document.addEventListener('auxclick', fixEventLink, true);
+  new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('a[href]')) fixLink(node);
+        for (const link of node.querySelectorAll('a[href]')) fixLink(link);
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();

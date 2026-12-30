@@ -12,6 +12,7 @@ The local copy stays on the latest game version. When the official site updates,
 - `assets/music/theme.mp3` and `assets/sfx/` (manifest, credits, and all 210 sound files)
 - 257 country and region flags in `flags/`
 - `mirror-manifest.json` — source URL, size, and SHA-256 for every mirrored site file
+- `.pages-deployed` — fingerprint of the built Pages site that was last deployed
 - `serve.mjs` — a small local web server that serves the site and passes all game traffic to the official server
 - `sync.mjs` — refreshes the mirror files from the live site
 - `build-pages.mjs` and `pages-host.js` — make the GitHub Pages copy
@@ -29,9 +30,9 @@ GitHub Pages serves files only, so this copy works a little differently:
 - `pages-host.js` points the game connection to the real server: WebSocket `wss://dirtillion.com/ws...`, and error reports to `https://dirtillion.com/api/err`. The official server still runs the game.
 - When the server is full, the game asks `/room` before it retries. Other sites cannot read that endpoint, so `pages-host.js` makes the game retry the WebSocket. The real server still decides who can enter.
 - Replay links (`?replay=...`) open on <https://dirtillion.com/>, because the official server does not let another site read replay files.
-- `.github/workflows/pages.yml` deploys `_site/` on every push to `main` and every 10 minutes. On the timer it checks the live home page once. When the game changed, it refreshes the mirror, commits the changed mirror files to `main`, builds `_site/`, and deploys it.
+- `.github/workflows/pages.yml` runs on every push to `main` and every 10 minutes. On the timer it checks the live home page once. When the game changed, it refreshes the mirror and commits the changed mirror files to `main`. It builds `_site/` every run and deploys it when the built files differ from `.pages-deployed`, which records the last good deploy. If a deploy fails, the next run tries again.
 
-A game update can take a few minutes to show on the GitHub Pages copy. The local server loads it at once.
+A game update can take 10–20 minutes to show on the GitHub Pages copy, because the timer, the deploy, and GitHub Pages caching each add time. Until the new copy is live, the official server tells the page to reload. The local server loads the new version at once.
 
 To build the folder by hand, run `bun build-pages.mjs`. The default base path is `/dirtillion-local/`. Set `PAGES_BASE=/` to build for a user site or a custom domain.
 
