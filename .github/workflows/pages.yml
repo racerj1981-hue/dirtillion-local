@@ -3,8 +3,9 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+  # Every 10 minutes, away from the top of the hour when GitHub is busiest.
   schedule:
-    - cron: '5,15,25,35,45,55 * * * *'
+    - cron: '9,19,29,39,49,59 * * * *'
   workflow_dispatch:
 
 permissions:
