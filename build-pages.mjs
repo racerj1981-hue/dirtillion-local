@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,11 +52,12 @@ function prefixHtml(html, base) {
     .replace(/url\(\s*(['"]?)\/(?!\/)/g, (match, quote) => `url(${quote}${base}`);
 }
 
-function buildIndex(html, base) {
+function buildIndex(html, base, hostVersion) {
   let out = prefixHtml(html, base);
   const script = /<script type="module" src="([^"]*\/main\.js[^"]*)"><\/script>/;
   if (!script.test(out)) throw new Error('index.html: main.js script tag not found');
-  out = out.replace(script, (tag) => `<script src="${base}pages-host.js"></script>\n${tag}`);
+  // The version string makes browsers load a new copy as soon as pages-host.js changes.
+  out = out.replace(script, (tag) => `<script src="${base}pages-host.js?v=${hostVersion}"></script>\n${tag}`);
   return out;
 }
 
@@ -131,6 +133,9 @@ async function main() {
     }
   }
 
+  const hostCode = await readFile(HOST_FILE);
+  const hostVersion = createHash('sha256').update(hostCode).digest('hex').slice(0, 10);
+
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
 
@@ -141,7 +146,7 @@ async function main() {
     await mkdir(path.dirname(dest), { recursive: true });
 
     if (file === 'index.html') {
-      const out = buildIndex(await readFile(source, 'utf8'), base);
+      const out = buildIndex(await readFile(source, 'utf8'), base, hostVersion);
       checkHtmlPaths(out, file, base);
       await writeFile(dest, out);
     } else if (file === 'about/index.html') {
@@ -164,7 +169,7 @@ async function main() {
     copied += 1;
   }
 
-  await copyFile(HOST_FILE, path.join(OUT, 'pages-host.js'));
+  await writeFile(path.join(OUT, 'pages-host.js'), hostCode);
   copied += 1;
 
   console.log(`Built GitHub Pages site in _site/ (${copied} files, base path ${base}).`);
