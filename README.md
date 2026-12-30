@@ -2,7 +2,7 @@
 
 A local copy and a GitHub Pages copy of the public browser files from <https://dirtillion.com/>. Both run the real game and connect to the real official Dirtillion server for everything: the game, accounts, chat, friends, shop, and replays.
 
-The local copy stays on the latest game version. When the official site updates, a normal reload of the local page loads the new version at once. The GitHub Pages copy refreshes itself on a timer.
+The local copy stays on the latest game version. When the official site updates, a normal reload of the local page loads the new version at once. The GitHub Pages copy checks the live site every 2 minutes while its watch workflow runs, and refreshes itself when the game changes.
 
 ## What is here
 
@@ -16,7 +16,9 @@ The local copy stays on the latest game version. When the official site updates,
 - `serve.mjs` — a small local web server that serves the site and passes all game traffic to the official server
 - `sync.mjs` — refreshes the mirror files from the live site
 - `build-pages.mjs` and `pages-host.js` — make the GitHub Pages copy
+- `watch-live.mjs` — checks the live home page and starts a refresh when the game changes
 - `.github/workflows/pages.yml` — deploys the GitHub Pages copy and keeps it up to date
+- `.github/workflows/watch.yml` — runs `watch-live.mjs` and keeps one watch run going
 
 All mirrored site files are byte-identical to the live site when synced. `serve.mjs` adds no scripts, styles, or controls to the game page. The GitHub Pages copy adds `pages-host.js` to the page (see below).
 
@@ -30,9 +32,10 @@ GitHub Pages serves files only, so this copy works a little differently:
 - `pages-host.js` points the game connection to the real server: WebSocket `wss://dirtillion.com/ws...`, and error reports to `https://dirtillion.com/api/err`. The official server still runs the game.
 - When the server is full, the game asks `/room` before it retries. Other sites cannot read that endpoint, so `pages-host.js` makes the game retry the WebSocket. The real server still decides who can enter.
 - Replay links (`?replay=...`) open on <https://dirtillion.com/>, because the official server does not let another site read replay files.
-- `.github/workflows/pages.yml` is set to run on every push to `main` and every 10 minutes. On the timer it checks the live home page once. When the game changed, it refreshes the mirror and commits the changed mirror files to `main`. It builds `_site/` every run and deploys it when the built files differ from `.pages-deployed`, which records the last good deploy. If a deploy fails, the next run tries again. GitHub can delay or skip timed runs when its runners are busy. You can also start a run by hand from the Actions tab (Run workflow).
+- `.github/workflows/pages.yml` runs on every push to `main`, when the watch workflow starts it, on a 10-minute GitHub timer, and when started by hand. A timer run checks the live home page once; the other runs check every live file. When the game changed, it refreshes the mirror and commits the changed mirror files to `main`. It builds `_site/` every run and deploys it when the built files differ from `.pages-deployed`, which records the last good deploy. If a deploy fails, the next run tries again.
+- `.github/workflows/watch.yml` runs `watch-live.mjs`. It checks the live home page every 2 minutes and starts `pages.yml` when the page changes, then waits for the new site to deploy. GitHub stops a job after 6 hours, so the watch starts a new watch run for itself before it ends; the workflow's concurrency setting makes the new run wait for the old one. The watch starts on every push to `main` (commits made by GitHub Actions do not trigger it) and by hand from the Actions tab (Watch for game updates, then Run workflow). GitHub's 10-minute timer in `pages.yml` has not started any runs for this repository, so the watch is what keeps the copy current; the timer stays as a backup.
 
-A game update can take 10–20 minutes to show on the GitHub Pages copy, because the timer, the deploy, and GitHub Pages caching each add time. Until the new copy is live, the official server tells the page to reload. `pages-host.js` then opens a fresh copy of the page (the changed URL skips the browser cache). If the copy is still old after 3 tries, it opens <https://dirtillion.com/> so play can continue. The local server loads the new version at once.
+While the watch is running, it checks for a game update every 2 minutes. After a check finds a change, the refresh and deploy take about 1 minute, plus GitHub Pages cache time (up to 10 minutes for a cached address). Until the new copy is live, the official server tells the page to reload. `pages-host.js` then opens a fresh copy of the page (the changed URL skips the browser cache). If the copy is still old after 3 tries, it opens <https://dirtillion.com/> so play can continue. The local server loads the new version at once.
 
 To build the folder by hand, run `bun build-pages.mjs`. The default base path is `/dirtillion-local/`. Set `PAGES_BASE=/` to build for a user site or a custom domain.
 
@@ -83,3 +86,4 @@ Because the page is loaded from `http://127.0.0.1:8080/`, the browser keeps the 
 - If the live site cannot be reached, only the files saved in this folder are available, and the game cannot connect until the internet connection returns.
 - The game opens Xsolla in an iframe for shop payments, the same as the live site. Your browser must allow third-party frames from `secure.xsolla.com` for payments to work.
 - On GitHub Pages, replay links open on <https://dirtillion.com/>. If the Pages copy is still behind a game update after 3 fresh reloads, the game opens on <https://dirtillion.com/> instead; a guest login from the Pages address does not move to the official site, but the login key stays saved on the Pages address if you come back later. Shop payments on the GitHub Pages copy were not tested. The browser keeps the login key and settings for the Pages address separate from the ones at <https://dirtillion.com/> and `http://127.0.0.1:8080/`.
+- The GitHub Pages watch is a GitHub Actions job that starts a new watch run before it reaches the 6-hour job limit. If GitHub Actions is down, or the watch is stopped, the Pages copy does not update until the next push to `main` or a run started by hand. During that time, `pages-host.js` opens <https://dirtillion.com/> on a game update as described above.

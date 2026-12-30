@@ -1,0 +1,235 @@
+// Watches the live Dirtillion home page while this job runs. When the live page differs
+// from the mirror in the repository, it starts the Pages workflow to refresh and deploy
+// the mirror. Before the job reaches the GitHub Actions time limit, it starts a new watch
+// run, so updates keep getting picked up even when GitHub's own timer does not run.
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = process.env.WATCH_REPO_DIR || SCRIPT_DIR;
+const LIVE_URL = process.env.WATCH_LIVE_URL || 'https://dirtillion.com/';
+const API_URL = (process.env.WATCH_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+const REPOSITORY = process.env.GITHUB_REPOSITORY || '';
+const TOKEN = process.env.GH_TOKEN || '';
+const BRANCH = process.env.WATCH_BRANCH || 'main';
+const REMOTE = process.env.WATCH_REMOTE || 'origin';
+const REFRESH_WORKFLOW = process.env.WATCH_REFRESH_WORKFLOW || 'pages.yml';
+const SELF_WORKFLOW = process.env.WATCH_SELF_WORKFLOW || 'watch.yml';
+
+function num(value, fallback, min, max) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+const minutes = num(process.env.WATCH_MINUTES, 330, 0, 345);
+const pollSeconds = num(process.env.WATCH_POLL_SECONDS, 120, 1, 900);
+const renew = String(process.env.WATCH_RENEW ?? 'true').trim().toLowerCase() !== 'false';
+const markerWaitSeconds = num(process.env.WATCH_MARKER_WAIT_SECONDS, 240, 1, 1200);
+const markerPollSeconds = num(process.env.WATCH_MARKER_POLL_SECONDS, 10, 0.1, 120);
+const maxAttempts = Math.round(num(process.env.WATCH_MAX_ATTEMPTS, 3, 1, 10));
+const renewAttempts = Math.round(num(process.env.WATCH_RENEW_ATTEMPTS, 5, 1, 20));
+const renewRetrySeconds = num(process.env.WATCH_RENEW_RETRY_SECONDS, 15, 0, 300);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+const log = (...parts) => console.log(`[watch ${new Date().toISOString().slice(11, 19)}Z]`, ...parts);
+const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex');
+const short = (hash) => (hash ? hash.slice(0, 10) : 'none');
+
+function git(args, options = {}) {
+  return execFileSync('git', args, {
+    cwd: ROOT,
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 120000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  });
+}
+
+let cachedTip = null;
+let cachedOrigin = null;
+
+// Reads index.html and .pages-deployed from the newest commit on the branch in origin.
+function readOrigin() {
+  const line = git(['ls-remote', REMOTE, `refs/heads/${BRANCH}`], { encoding: 'utf8' }).trim();
+  const tip = line.split(/\s+/)[0];
+  if (!tip) throw new Error(`no refs/heads/${BRANCH} on ${REMOTE}`);
+  if (!cachedOrigin || cachedTip !== tip) {
+    git(['fetch', '--quiet', '--no-tags', REMOTE, `+refs/heads/${BRANCH}:refs/remotes/${REMOTE}/${BRANCH}`]);
+    const show = (file) => {
+      try {
+        return git(['show', `${tip}:${file}`]);
+      } catch {
+        return null;
+      }
+    };
+    const index = show('index.html');
+    const marker = show('.pages-deployed');
+    cachedOrigin = {
+      tip,
+      indexHash: index ? sha256(index) : null,
+      marker: marker ? marker.toString('utf8').trim() || null : null,
+    };
+    cachedTip = tip;
+  }
+  return cachedOrigin;
+}
+
+async function readLive() {
+  try {
+    const res = await fetch(LIVE_URL, {
+      headers: { 'cache-control': 'no-cache', pragma: 'no-cache', accept: 'text/html' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(30000),
+    });
+    const type = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.status !== 200) {
+      log(`live site answered HTTP ${res.status}; will retry`);
+      return null;
+    }
+    if (!type.includes('text/html')) {
+      log(`live site answered ${type || 'no content type'}; will retry`);
+      return null;
+    }
+    const body = Buffer.from(await res.arrayBuffer());
+    return { hash: sha256(body) };
+  } catch (error) {
+    log(`live site check failed (${error?.message || error}); will retry`);
+    return null;
+  }
+}
+
+// Starts a workflow in this repository through the GitHub API.
+async function dispatch(workflow, inputs) {
+  if (!REPOSITORY || !TOKEN) {
+    throw new Error('GITHUB_REPOSITORY and GH_TOKEN are needed to start workflows');
+  }
+  const payload = { ref: BRANCH };
+  if (inputs) {
+    payload.inputs = Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, String(value)]));
+  }
+  const res = await fetch(`${API_URL}/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${TOKEN}`,
+      accept: 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (res.status === 204 || res.status === 200) return;
+  const detail = (await res.text().catch(() => '')).slice(0, 200);
+  throw new Error(`could not start ${workflow}: HTTP ${res.status}${detail ? ` ${detail}` : ''}`);
+}
+
+// Starts the refresh workflow and waits for a good deploy. A run is done when
+// .pages-deployed changes, because the Pages workflow writes that file only after a
+// successful deploy. Returns true when the marker changed.
+async function refresh(markerBefore) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let started = false;
+    try {
+      await dispatch(REFRESH_WORKFLOW, null);
+      started = true;
+    } catch (error) {
+      log(`could not start ${REFRESH_WORKFLOW}: ${error?.message || error}`);
+    }
+    if (!started) {
+      await sleep(5000);
+      continue;
+    }
+    const waitUntil = Date.now() + markerWaitSeconds * 1000;
+    while (Date.now() < waitUntil) {
+      await sleep(markerPollSeconds * 1000);
+      try {
+        const origin = readOrigin();
+        if (origin.marker && origin.marker !== markerBefore) {
+          log(`new Pages site is deployed (fingerprint ${short(origin.marker)}, mirror ${short(origin.indexHash)})`);
+          return true;
+        }
+      } catch (error) {
+        log(`could not read the repository: ${error?.message || error}`);
+      }
+    }
+    log(`no new Pages site yet (attempt ${attempt}/${maxAttempts})`);
+  }
+  return false;
+}
+
+// Starts the next watch run before this one ends. The workflow's concurrency group makes
+// the new run wait until this run finishes, so there is no gap and no overlap.
+async function renewRun() {
+  const inputs = { minutes: String(minutes), poll_seconds: String(pollSeconds), renew: 'true' };
+  for (let attempt = 1; attempt <= renewAttempts; attempt++) {
+    try {
+      await dispatch(SELF_WORKFLOW, inputs);
+      log(`started the next watch run (${SELF_WORKFLOW})`);
+      return true;
+    } catch (error) {
+      log(`renew attempt ${attempt}/${renewAttempts} failed: ${error?.message || error}`);
+      if (attempt < renewAttempts) await sleep(renewRetrySeconds * 1000);
+    }
+  }
+  return false;
+}
+
+async function main() {
+  const deadline = Date.now() + minutes * 60 * 1000;
+  log(`watching ${LIVE_URL} for ${minutes} min (poll ${pollSeconds}s, renew ${renew})`);
+  try {
+    const origin = readOrigin();
+    log(`mirror home page ${short(origin.indexHash)} (${origin.tip.slice(0, 7)}); deployed fingerprint ${short(origin.marker)}`);
+  } catch (error) {
+    log(`could not read the repository at start: ${error?.message || error}`);
+  }
+
+  // When set, a changed live page has not reached the deployed Pages site yet. The
+  // marker from before the change stays the test for success until a deploy lands.
+  let pending = null;
+
+  while (Date.now() < deadline) {
+    try {
+      const origin = readOrigin();
+      if (pending) {
+        if (origin.marker && origin.marker !== pending.markerBefore) {
+          log(`new Pages site is deployed (fingerprint ${short(origin.marker)}, mirror ${short(origin.indexHash)})`);
+          pending = null;
+        } else {
+          log(`waiting for ${REFRESH_WORKFLOW} to deploy the new site`);
+          if (await refresh(pending.markerBefore)) pending = null;
+        }
+      } else {
+        const live = await readLive();
+        if (live && origin.indexHash && live.hash !== origin.indexHash) {
+          log(`live site changed (live ${short(live.hash)}, mirror ${short(origin.indexHash)}); starting ${REFRESH_WORKFLOW}`);
+          pending = { markerBefore: origin.marker };
+          if (await refresh(pending.markerBefore)) pending = null;
+        } else if (live && !origin.indexHash) {
+          log('the repository has no index.html on the branch; will retry');
+        } else if (live) {
+          log(`live home page matches the mirror (${short(live.hash)})`);
+        }
+      }
+    } catch (error) {
+      log(`watch step failed: ${error?.message || error}`);
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(pollSeconds * 1000, remaining));
+  }
+
+  if (renew) {
+    if (!(await renewRun())) {
+      log('could not start the next watch run');
+      process.exitCode = 1;
+    }
+  } else {
+    log('watch finished; renew is off');
+  }
+}
+
+await main();

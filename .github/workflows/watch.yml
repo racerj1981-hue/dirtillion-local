@@ -1,0 +1,51 @@
+name: Watch for game updates
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'How long this watch run should work, in minutes (max 345)'
+        default: '330'
+      poll_seconds:
+        description: 'Seconds between checks of the live home page'
+        default: '120'
+      renew:
+        description: 'Start a new watch run before this one ends (true or false)'
+        default: 'true'
+
+# Starting workflows through the GitHub API needs actions: write.
+permissions:
+  actions: write
+  contents: read
+
+# One watch at a time. A new watch run waits for the old one to finish, so the
+# replacement started near the end of a run leaves no gap and no overlap.
+concurrency:
+  group: game-update-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    # GitHub stops a job after 6 hours. The default watch is 5 hours 30 minutes, which
+    # leaves time to start the next watch run before this job ends.
+    timeout-minutes: 355
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Check the live home page and start a refresh when the game changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          WATCH_MINUTES: ${{ inputs.minutes }}
+          WATCH_POLL_SECONDS: ${{ inputs.poll_seconds }}
+          WATCH_RENEW: ${{ inputs.renew }}
+        run: bun watch-live.mjs
