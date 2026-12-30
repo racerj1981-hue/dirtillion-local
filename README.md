@@ -32,7 +32,7 @@ GitHub Pages serves files only, so this copy works a little differently:
 - Replay links (`?replay=...`) open on <https://dirtillion.com/>, because the official server does not let another site read replay files.
 - `.github/workflows/pages.yml` runs on every push to `main` and every 10 minutes. On the timer it checks the live home page once. When the game changed, it refreshes the mirror and commits the changed mirror files to `main`. It builds `_site/` every run and deploys it when the built files differ from `.pages-deployed`, which records the last good deploy. If a deploy fails, the next run tries again.
 
-A game update can take 10–20 minutes to show on the GitHub Pages copy, because the timer, the deploy, and GitHub Pages caching each add time. Until the new copy is live, the official server tells the page to reload. The local server loads the new version at once.
+A game update can take 10–20 minutes to show on the GitHub Pages copy, because the timer, the deploy, and GitHub Pages caching each add time. Until the new copy is live, the official server tells the page to reload. `pages-host.js` then opens a fresh copy of the page (the changed URL skips the browser cache). If the copy is still old after 3 tries, it opens <https://dirtillion.com/> so play can continue. The local server loads the new version at once.
 
 To build the folder by hand, run `bun build-pages.mjs`. The default base path is `/dirtillion-local/`. Set `PAGES_BASE=/` to build for a user site or a custom domain.
 
@@ -82,4 +82,4 @@ Because the page is loaded from `http://127.0.0.1:8080/`, the browser keeps the 
 - While the live site is reachable, paths that are not part of the public site return the same 404 as the live site. Local project files such as `serve.mjs` and `.git` are never served.
 - If the live site cannot be reached, only the files saved in this folder are available, and the game cannot connect until the internet connection returns.
 - The game opens Xsolla in an iframe for shop payments, the same as the live site. Your browser must allow third-party frames from `secure.xsolla.com` for payments to work.
-- On GitHub Pages, replay links open on <https://dirtillion.com/>. Shop payments on the GitHub Pages copy were not tested. The browser keeps the login key and settings for the Pages address separate from the ones at <https://dirtillion.com/> and `http://127.0.0.1:8080/`.
+- On GitHub Pages, replay links open on <https://dirtillion.com/>. If the Pages copy is still behind a game update after 3 fresh reloads, the game opens on <https://dirtillion.com/> instead; a guest login from the Pages address does not move to the official site, but the login key stays saved on the Pages address if you come back later. Shop payments on the GitHub Pages copy were not tested. The browser keeps the login key and settings for the Pages address separate from the ones at <https://dirtillion.com/> and `http://127.0.0.1:8080/`.

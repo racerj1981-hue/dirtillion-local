@@ -6,6 +6,7 @@
   const OFFICIAL_WS_ORIGIN = 'wss://dirtillion.com';
   const currentScript = document.currentScript;
   const BASE = currentScript ? new URL('./', currentScript.src).pathname : '/';
+  const UPDATE_KEY = 'dt.pages.update';
 
   // Replays need files that the official server does not let other sites read.
   // Open replay links on the official site, where the replay viewer runs as usual.
@@ -28,9 +29,53 @@
     }
     return url;
   }
+  // When the game updates, the official server sends an error with reload:true to pages
+  // that run an old version. Open a fresh copy of this page instead (the changed URL
+  // skips the browser cache). If the Pages copy is still old after a few tries, open the
+  // official site, which always has the current version, so play can continue.
+  function handleServerMessage(data) {
+    if (typeof data !== 'string' || !data.includes('"reload":true')) return;
+    let message;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!message || message.t !== 'err' || message.reload !== true) return;
+
+    let state = { count: 0, at: 0 };
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(UPDATE_KEY));
+      if (saved && typeof saved === 'object') state = saved;
+    } catch {
+      // Storage can be blocked; reloading still works.
+    }
+    const now = Date.now();
+    if (!(now - (Number(state.at) || 0) < 120000)) state = { count: 0, at: now };
+    state.count = (Number(state.count) || 0) + 1;
+    state.at = now;
+    try {
+      sessionStorage.setItem(UPDATE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage errors.
+    }
+
+    if (state.count >= 3) {
+      const current = new URL(location.href);
+      current.searchParams.delete('dt');
+      location.replace(`${OFFICIAL_ORIGIN}/${current.search}${current.hash}`);
+      return;
+    }
+    const next = new URL(location.href);
+    next.searchParams.set('dt', String(now));
+    location.replace(next.href);
+  }
   function PagesWebSocket(url, protocols) {
-    if (protocols === undefined) return new NativeWebSocket(mapWebSocketUrl(url));
-    return new NativeWebSocket(mapWebSocketUrl(url), protocols);
+    const socket = protocols === undefined
+      ? new NativeWebSocket(mapWebSocketUrl(url))
+      : new NativeWebSocket(mapWebSocketUrl(url), protocols);
+    socket.addEventListener('message', (event) => handleServerMessage(event.data));
+    return socket;
   }
   PagesWebSocket.prototype = NativeWebSocket.prototype;
   for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) {
