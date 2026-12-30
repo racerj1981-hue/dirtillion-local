@@ -19,6 +19,8 @@ const REFRESH_WORKFLOW = process.env.WATCH_REFRESH_WORKFLOW || 'pages.yml';
 const SELF_WORKFLOW = process.env.WATCH_SELF_WORKFLOW || 'watch.yml';
 
 function num(value, fallback, min, max) {
+  // Workflow inputs arrive as empty strings when the workflow starts from a push.
+  if (value === undefined || value === null || String(value).trim() === '') return fallback;
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.min(max, Math.max(min, parsed));
@@ -163,7 +165,9 @@ async function refresh(markerBefore) {
 // Starts the next watch run before this one ends. The workflow's concurrency group makes
 // the new run wait until this run finishes, so there is no gap and no overlap.
 async function renewRun() {
-  const inputs = { minutes: String(minutes), poll_seconds: String(pollSeconds), renew: 'true' };
+  // Never renew with a run shorter than a minute. A chain of tiny runs would start new
+  // runs back to back.
+  const inputs = { minutes: String(Math.max(1, minutes)), poll_seconds: String(pollSeconds), renew: 'true' };
   for (let attempt = 1; attempt <= renewAttempts; attempt++) {
     try {
       await dispatch(SELF_WORKFLOW, inputs);
