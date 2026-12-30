@@ -68,12 +68,13 @@
   };
 
   // Links the game builds in chat (such as /about) use paths from the site root.
-  // Move them under the Pages base path just before the browser follows them.
+  // Move them under the Pages base path just before the browser follows them. Links that
+  // already include the base path stay as they are.
   const fixRootLink = (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
     if (!link) return;
     const href = link.getAttribute('href');
-    if (href && href.startsWith('/') && !href.startsWith('//')) {
+    if (href && href.startsWith('/') && !href.startsWith('//') && !href.startsWith(BASE)) {
       link.setAttribute('href', `${BASE}${href.slice(1)}`);
     }
   };

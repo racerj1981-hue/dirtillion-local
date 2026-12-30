@@ -43,12 +43,8 @@ function isSiteFile(file) {
     && path.posix.normalize(file) === file;
 }
 
-// HTML, CSS, and JS use paths from the site root (/assets/...). On a project page the
-// site lives under a base path such as /dirtillion-local/, so add the base in front.
-function prefixRootPath(text, base) {
-  return text.replace(/(["'`])\/(?!\/)/g, (match, quote) => `${quote}${base}`);
-}
-
+// HTML and CSS use paths from the site root (/assets/...). On a project page the site
+// lives under a base path such as /dirtillion-local/, so add the base in front.
 function prefixHtml(html, base) {
   return html
     .replace(/(\b(?:href|src)=")\/(?!\/)/g, (match, attr) => `${attr}${base}`)
@@ -80,16 +76,22 @@ function prefixManifest(value, base) {
   return value;
 }
 
+// Only the site's own files and its sounds and flags are static assets. Server routes
+// (/room, /api/err, /replay/...) and chat commands such as /ping stay root-relative for
+// pages-host.js to handle.
 function buildMainJs(text, base) {
-  const out = prefixRootPath(text, base);
+  const out = text.replace(
+    /(["'`])\/(assets\/|flags\/|spritework\.js|voice\.js|manifest\.webmanifest)/g,
+    (match, quote, target) => `${quote}${base}${target}`,
+  );
   if (base !== '/') {
     const assets = out.match(/["'`]\/(?:assets|flags)\//g);
     if (assets) {
       throw new Error(`main.js still has ${assets.length} root-absolute asset path(s); update build-pages.mjs.`);
     }
-    const scripts = out.match(/["'`]\/(?:spritework|voice|main)\.js/g);
+    const scripts = out.match(/["'`]\/(?:spritework|voice|main|style)\.(?:js|css)/g);
     if (scripts) {
-      throw new Error('main.js still has a root-absolute script path; update build-pages.mjs.');
+      throw new Error('main.js still has a root-absolute script or stylesheet path; update build-pages.mjs.');
     }
   }
   return out;
