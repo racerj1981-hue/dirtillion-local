@@ -19,9 +19,10 @@ export const CORE = [
   ['style.css', '/style.css'],
   ['main.js', '/main.js'],
   ['spritework.js', '/spritework.js'],
-  ['voice.js', '/voice.js'],
 ];
 const CORE_FILES = new Set(CORE.map(([file]) => file));
+// Older game versions loaded voice.js. The live site dropped it in version 171, but it can return.
+const OPTIONAL_FILES = new Set(['voice.js']);
 
 export const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -58,7 +59,7 @@ const TYPE_HINTS = {
 function isAllowedFile(file) {
   if (typeof file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(file)) return false;
   if (file.includes('..') || file.includes('//') || file.endsWith('/')) return false;
-  if (CORE_FILES.has(file)) return true;
+  if (CORE_FILES.has(file) || OPTIONAL_FILES.has(file)) return true;
   if (!file.startsWith('assets/') && !file.startsWith('flags/')) return false;
   return path.posix.normalize(file) === file;
 }
@@ -254,20 +255,25 @@ export async function syncMirror({ quick = false } = {}) {
   if (results.get('style.css')?.body) texts.style = results.get('style.css').body.toString('utf8');
   if (results.get('main.js')?.body) texts.main = results.get('main.js').body.toString('utf8');
 
-  // 3. The URLs for spritework.js and voice.js are inside main.js.
+  // 3. The URLs for extra scripts such as voice.js are inside main.js. Only scripts that
+  //    main.js asks for are fetched, so a script the live game dropped is removed below.
   const scriptPaths = new Map(CORE);
+  const extraScripts = new Set();
   const spriteVersion = findVersion(texts.main, 'spritework.js');
   const voiceVersion = findVersion(texts.main, 'voice.js');
   if (spriteVersion) scriptPaths.set('spritework.js', `/spritework.js?v=${spriteVersion}`);
-  if (voiceVersion) scriptPaths.set('voice.js', `/voice.js?v=${voiceVersion}`);
-  await runPool(['spritework.js', 'voice.js'], CONCURRENCY, (file) => load(file, scriptPaths.get(file)));
+  if (voiceVersion) {
+    scriptPaths.set('voice.js', `/voice.js?v=${voiceVersion}`);
+    extraScripts.add('voice.js');
+  }
+  await runPool(['spritework.js', ...extraScripts], CONCURRENCY, (file) => load(file, scriptPaths.get(file)));
   if (results.get('spritework.js')?.body) texts.spritework = results.get('spritework.js').body.toString('utf8');
   if (results.get('voice.js')?.body) texts.voice = results.get('voice.js').body.toString('utf8');
 
   // A page that points at scripts or styles that are not live yet is a deploy in progress.
   // Stop before writing anything; the next sync tries again.
   const coreFailures = [];
-  for (const [file] of CORE) {
+  for (const file of [...CORE.map(([name]) => name), ...extraScripts]) {
     if (file === 'index.html') continue;
     const result = results.get(file);
     if (!result || result.error || result.status !== 200) {
@@ -280,9 +286,10 @@ export async function syncMirror({ quick = false } = {}) {
   //    referenced assets, and every sound listed in the sound manifest.
   const wanted = new Map();
   for (const [file, pathname] of CORE) wanted.set(file, pathname);
+  for (const file of extraScripts) wanted.set(file, scriptPaths.get(file));
   for (const entry of oldFiles) {
     const file = entry?.file;
-    if (isAllowedFile(file) && !CORE_FILES.has(file)) wanted.set(file, `/${file}`);
+    if (isAllowedFile(file) && !CORE_FILES.has(file) && !wanted.has(file)) wanted.set(file, `/${file}`);
   }
   for (const entry of skipped.values()) {
     if (typeof entry.url !== 'string' || !entry.url.startsWith('/')) continue;
@@ -471,7 +478,8 @@ export async function syncMirror({ quick = false } = {}) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   try {
-    const report = await syncMirror();
+    const quick = process.argv.includes('--quick');
+    const report = await syncMirror({ quick });
     console.log(`Checked ${report.checked} live files.`);
     const changes = [
       ...report.added.map((file) => `+ ${file}`),

@@ -1,0 +1,92 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Refresh the mirror from the live site
+        id: sync
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            bun sync.mjs --quick || echo "::warning::Mirror refresh had failures; using the saved copy."
+          else
+            bun sync.mjs || echo "::warning::Mirror refresh had failures; using the saved copy."
+          fi
+          if [ -n "$(git status --porcelain)" ] || [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit the refreshed mirror files
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Refresh mirror from the live site" -m "🤖 Generated with Freebuff" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          pushed=0
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              pushed=1
+              break
+            fi
+            git fetch origin "${GITHUB_REF_NAME}"
+            if ! git rebase "origin/${GITHUB_REF_NAME}"; then
+              git rebase --abort
+              break
+            fi
+            sleep 5
+          done
+          if [ "$pushed" != "1" ]; then
+            echo "::warning::Could not push the refreshed mirror files to the repository."
+          fi
+
+      - name: Build the static site
+        if: steps.sync.outputs.changed == 'true'
+        run: bun build-pages.mjs
+
+      - name: Configure GitHub Pages
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/configure-pages@v6
+
+      - name: Upload the site
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/deploy-pages@v5
