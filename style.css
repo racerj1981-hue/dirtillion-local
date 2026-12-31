@@ -745,11 +745,11 @@ body.touch #petbar { bottom: calc(102px + var(--sab)); }
 /* Play chess (round 28b): under the four, the Grand Master's violet, a pawn before the words */
 #pc-chess { width: 100%; margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .btn.violet { --face: #8d6bf0; --face2: #7656de; --lip: #3e2a8a; --hl: #cdbcff; --fg: #fff; }
-#ask { position: fixed; top: calc(200px + var(--sat)); left: 50%; transform: translateX(-50%); padding: 10px 12px; display: none; align-items: center; gap: 14px; z-index: 12; font-size: 20px; }
+#ask { position: fixed; top: calc(200px + var(--sat)); left: 50%; transform: translateX(-50%); padding: 10px 12px; display: none; align-items: center; gap: 14px; z-index: 12; font-size: 20px; width: max-content; max-width: calc(100vw - 24px); }
 #ask.show { display: flex; animation: popc .16s ease-out; }
 #ask small { color: var(--txt2); font-size: 16px; margin-left: 6px; }
 #ask small.sub { display: block; margin: 2px 0 0; }
-#ask .btn { width: 44px; height: 42px; padding: 0 0 3px; font-size: 22px; }
+#ask .btn { flex: none; width: 44px; height: 42px; padding: 0 0 3px; font-size: 22px; }
 /* on the map it sits above the M keycap (70-130 px from the bottom), and over it */
 body.map #ask { top: auto; bottom: calc(146px + var(--sab)); z-index: 31; }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } }

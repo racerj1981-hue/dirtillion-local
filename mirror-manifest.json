@@ -1,13 +1,13 @@
 {
   "source": "https://dirtillion.com/",
-  "fetchedAt": "2026-12-31T12:03:52.066Z",
+  "fetchedAt": "2026-12-31T12:47:13.605Z",
   "files": [
     {
       "url": "/",
       "file": "index.html",
       "status": 200,
       "bytes": 25960,
-      "sha256": "6d658729b19ca27109e342bea93a1bd6048908528577032ac852fab4c79fa8af",
+      "sha256": "1e8014257aa0c34a021600de0e6228302dd740ee3024468ed38fbd3e3c8194ed",
       "contentType": "text/html; charset=utf-8"
     },
     {
@@ -35,19 +35,19 @@
       "contentType": "text/plain; charset=utf-8"
     },
     {
-      "url": "/style.css?v=a2d2cade55",
+      "url": "/style.css?v=ffa3f28f45",
       "file": "style.css",
       "status": 200,
-      "bytes": 166502,
-      "sha256": "a2d2cade553c185df627adbbe6acaa19dda436440743ce1200671a56464c02bf",
+      "bytes": 166565,
+      "sha256": "ffa3f28f4530e8933a74832d03c093bdc61a68ba2c81450a0f34bd6da709e16d",
       "contentType": "text/css; charset=utf-8"
     },
     {
-      "url": "/main.js?v=907289f241",
+      "url": "/main.js?v=005ce2b256",
       "file": "main.js",
       "status": 200,
-      "bytes": 2378665,
-      "sha256": "907289f2410ee0778f3f9ce41684522072286f42aaf55e615249528a5e065af2",
+      "bytes": 2378819,
+      "sha256": "005ce2b256cdfb6c0b44b63d0a7bf1e62c2f39d0c6c0096a4ab9157c5e487e21",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
@@ -3959,7 +3959,7 @@
   ],
   "summary": {
     "downloaded": 483,
-    "totalBytes": 10412862,
+    "totalBytes": 10413079,
     "core": 16,
     "sounds": 210,
     "flags": 257,
