@@ -459,6 +459,7 @@ body.touch .sheet-grip { display: block; }
 .tip b { display: block; font-weight: normal; font-size: 21px; line-height: 1; }
 .tip small { display: block; margin-top: 3px; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--txt3); }
 .tip p { margin: 6px 0 0; font-size: 16px; line-height: 1.15; color: var(--txt2); }
+.tip p.tip-lore { font-size: 15px; color: #c9b27a; }
 .tip p.tip-set { margin-top: 4px; font-size: 14px; letter-spacing: 1px; }
 .slot.big { width: 64px; height: 64px; transition: transform .14s cubic-bezier(.3,1.6,.5,1), filter .12s; }
 .slot.big:hover { transform: translateY(-3px); filter: brightness(1.2); }
@@ -479,6 +480,7 @@ body.touch .sheet-grip { display: block; }
 .d-name { margin-top: 12px; text-align: center; font-size: 30px; line-height: .95; text-shadow: 0 3px 0 var(--ink); }
 .d-r { display: table; margin: 5px auto 0; font-size: 15px; letter-spacing: 4px; text-transform: uppercase; color: var(--rc); }
 .d-kind { margin-top: 3px; text-align: center; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--txt3); }
+.d-lore { margin: -4px 0 12px; text-align: center; font-size: 16px; line-height: 1.15; color: #c9b27a; }
 .d-desc { margin: 10px 0 12px; text-align: center; font-size: 18px; line-height: 1.15; color: #dfe6ff; }
 .d-own { margin: 10px 0 2px; text-align: center; font-size: 15px; color: var(--txt3); }
 /* round 28: a set piece's card shows its set */
@@ -855,6 +857,7 @@ body.map canvas#game { cursor: pointer; }
 #op-solo:hover, #op-solo[aria-checked=true] { opacity: 1; }
 #op-solo i { width: 16px; height: 16px; box-shadow: inset 0 0 0 2px currentColor; }
 #op-solo[aria-checked=true] i { background: currentColor; background-clip: content-box; padding: 4px; }
+.op-lore { display: block; margin-top: 6px; font-size: .84em; color: #c9b27a; }
 #op-desc { margin-top: 6px; font-size: 20px; color: #d8def5; text-shadow: 0 2px 0 #000; }
 #op-new { display: none; width: max-content; margin: 0 auto 8px; padding: 2px 10px 4px; font-size: 18px; letter-spacing: 4px; color: #3a2400; background: var(--gold); clip-path: var(--s1); box-shadow: inset 0 -3px 0 var(--gold-d); animation: pulse .8s ease-in-out infinite; }
 #opener.isnew #op-new { display: block; }
@@ -877,26 +880,41 @@ body.map canvas#game { cursor: pointer; }
 body.touch #op-hint { display: none; }
 @media (max-width: 820px) { #op-name { font-size: 34px; } #op-desc { font-size: 17px; } }
 /* round 58: the Wildcard: what it is now, over the hotbar */
-#wild { position: fixed; left: 50%; bottom: calc(92px + var(--sab)); transform: translateX(-50%); z-index: 6; display: none; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; pointer-events: none; }
-#wild.on { display: flex; }
-#wild canvas { display: block; height: 48px; }
-#wild div { display: flex; flex-direction: column; min-width: 150px; line-height: 1; }
-#wild b { font-size: 22px; font-weight: normal; text-shadow: 0 2px 0 #000; }
-#wild span { font-size: 15px; color: var(--txt2); margin-top: 2px; white-space: nowrap; }
-#wild em { display: block; height: 4px; margin-top: 6px; background: #000; }
-#wild em i { display: block; height: 4px; background: #2bff6a; }
-#wild small { font-size: 22px; min-width: 46px; text-align: right; }
-#wild small.low { color: #ff6a6a; }
-#wild.roll { box-shadow: inset 0 0 0 2px #2bff6a; }
-body.evon #wild { bottom: calc(196px + var(--sab)); }
-body.nohud #wild, body.map #wild, body:has(#opener.show) #wild { display: none; }
-@media (max-width: 820px) { #wild { bottom: calc(84px + var(--sab)); padding: 4px 8px 4px 4px; } #wild span { display: none; } #wild div { min-width: 96px; } #wild b, #wild small { font-size: 18px; } #wild canvas { height: 36px; } }
+:is(#wild, #adapt) { position: fixed; left: 50%; bottom: calc(92px + var(--sab)); transform: translateX(-50%); z-index: 6; display: none; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; pointer-events: none; }
+:is(#wild, #adapt).on { display: flex; }
+:is(#wild, #adapt) canvas { display: block; height: 48px; }
+:is(#wild, #adapt) div { display: flex; flex-direction: column; min-width: 150px; line-height: 1; }
+:is(#wild, #adapt) b { font-size: 22px; font-weight: normal; text-shadow: 0 2px 0 #000; }
+:is(#wild, #adapt) span { font-size: 15px; color: var(--txt2); margin-top: 2px; white-space: nowrap; }
+:is(#wild, #adapt) em { display: block; height: 4px; margin-top: 6px; background: #000; }
+:is(#wild, #adapt) em i { display: block; height: 4px; background: #2bff6a; }
+:is(#wild, #adapt) small { font-size: 22px; min-width: 46px; text-align: right; }
+:is(#wild, #adapt) small.low { color: #ff6a6a; }
+:is(#wild, #adapt).roll { box-shadow: inset 0 0 0 2px #2bff6a; }
+body.evon :is(#wild, #adapt) { bottom: calc(196px + var(--sab)); }
+body.nohud :is(#wild, #adapt), body.map :is(#wild, #adapt), body:has(#opener.show) :is(#wild, #adapt) { display: none; }
+@media (max-width: 820px) { :is(#wild, #adapt) { bottom: calc(84px + var(--sab)); padding: 4px 8px 4px 4px; } :is(#wild, #adapt) span { display: none; } :is(#wild, #adapt) div { min-width: 96px; } :is(#wild, #adapt) b, :is(#wild, #adapt) small { font-size: 18px; } :is(#wild, #adapt) canvas { height: 36px; } }
 /* a phone: icon, clock and bar only, over the pet slots (the hotbar, the stick and the pets take the bottom) */
-body.touch #wild { left: auto; right: calc(12px + var(--sar)); bottom: calc(176px + var(--sab)); transform: none; padding: 4px 8px 8px 4px; gap: 6px; }
-body.touch #wild canvas { height: 34px; }
-body.touch #wild b { display: none; }
-body.touch #wild div { position: absolute; left: 6px; right: 6px; bottom: 3px; min-width: 0; }
-body.touch #wild em { margin: 0; }
+body.touch :is(#wild, #adapt) { left: auto; right: calc(12px + var(--sar)); bottom: calc(176px + var(--sab)); transform: none; padding: 4px 8px 8px 4px; gap: 6px; }
+body.touch :is(#wild, #adapt) canvas { height: 34px; }
+body.touch :is(#wild, #adapt) b { display: none; }
+body.touch :is(#wild, #adapt) div { position: absolute; left: 6px; right: 6px; bottom: 3px; min-width: 0; }
+body.touch :is(#wild, #adapt) em { margin: 0; }
+/* round 108: the Wheel of Adaptation: how far it is, the same panel (over the Wildcard's when both are there) */
+body:has(#wild.on) #adapt { bottom: calc(158px + var(--sab)); }
+body.touch:has(#wild.on) #adapt { bottom: calc(232px + var(--sab)); }
+#adapt canvas { width: 48px; } body.touch #adapt canvas { width: 34px; }
+#adapt em i { background: #fff; }
+#adapt.max { box-shadow: inset 0 0 0 2px #fff; }
+#adapt.rest small, #adapt.rest canvas { opacity: .5; }
+.d-adapt { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
+.d-adapt li { display: flex; align-items: center; gap: 6px; padding: 1px 4px 1px 2px; background: #000; color: var(--txt2); font-size: 15px; line-height: 1; white-space: nowrap; }
+.d-adapt li b { font-weight: normal; width: 18px; height: 18px; line-height: 18px; text-align: center; background: #262626; color: var(--txt2); }
+.d-adapt li.on { color: #fff; } .d-adapt li.on b { background: #fff; color: #000; }
+.d-adapt li:last-child { color: #fff; }
+/* round 108: the rosary's forty beads, four rows of ten */
+.d-devo { margin: 6px 0 0; padding: 7px 8px; background: #000; color: var(--txt2); } .d-devo p { margin: 6px 0 0; font-size: 15px; line-height: 1.1; } .d-devo p b { font-weight: normal; color: #ff5a72; } .d-devo small { display: block; margin-top: 3px; font-size: 13px; }
+.d-beads { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; } .d-beads i { height: 10px; background: #2a2a36; box-shadow: inset 2px 2px 0 #44445a; } .d-beads i.on { background: #ff1a3c; box-shadow: inset 2px 2px 0 #ffb0ba; }
 .d-wild { display: flex; gap: 4px; margin: 6px 0; }
 .d-wild i { width: 36px; height: 36px; background: #000; box-shadow: inset 0 0 0 2px #262626; }
 .d-wild i.on { box-shadow: inset 0 0 0 2px #2bff6a; }
@@ -1706,6 +1724,7 @@ body.nohud #evbar { display: none !important; }
 #rw-foot { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
 /* round 49: a keepsake's card: its story, and where it came from (the Items guide) */
 .d-keep { margin: 6px 0 0; padding: 6px 8px; font-size: 13px; line-height: 1.3; color: var(--txt2); border-left: 3px solid var(--rc); background: rgba(0,0,0,.18); }
+.d-fw { display: flex; flex-direction: column; gap: 2px; } .d-fw b { color: #ffb347; font-size: 16px; font-variant-numeric: tabular-nums; }
 .d-drop.d-lim { display: block; margin: 8px 0 0; color: var(--rc); font-size: 13px; line-height: 1.3; text-align: center; }
 /* round 49: the make-up gift: why it came, and the keepsake (a whole row, glowing) */
 #rw-msg { margin: 0 0 12px; font-size: 15px; line-height: 1.35; color: var(--txt2); text-align: center; }

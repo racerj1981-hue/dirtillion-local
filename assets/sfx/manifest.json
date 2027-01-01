@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "notes": "Mono 44.1 kHz ~96 kbps MP3s cut from CC0 / CC-BY sound libraries (see LICENSES.md); no synthesized audio. Each file starts at its transient. Variants inside one event are level-matched: pick one at random and apply the event gain. chime_note is a glockenspiel sounding G5 (MIDI 79): playbackRate = 2^((midi-79)/12). mix_loop is a seamless 3.000 s loop (gapless MP3, LAME header): source.loop=true, loopStart=0, loopEnd=3.0. break_lava is the lava version of break_liquid. footstep is optional. Fighting: swing_light/heavy, hit_light/heavy, ko, dash, dodge, airjump, slam, equip/unequip; backpack: inv_open/inv_close; wrench. Dirtillion (tools/sfx/build-dirtillion.py): pack_shake per shake, pack_tick is a claves hit sounding D7 (MIDI 98): playbackRate = 2^(steps/12) per rarity step; pack_open on burst; reveal_1..5 by tier (the opener's revealSound picks one by rarity; round 6 rebuilt them, see Epic); unlock = new pack tier; coins/jackpot = dirt income; explode, zap, laser (repeat while held), drill (repeat while drilling), meteor, worm, vortex = tools; pet_summon, pet_pop, tp, scrap. Wheel (tools/sfx/build-wheel.py): cymbal/gong/timpani/bass_drum/thunder/wind for the landings and cut-scenes, at their recorded pitch. Epic (tools/sfx/build-epic.py): braam/boom/hit/riser/swoosh/choir/choir_hit/shimmer/sub_drop/drums/taiko/magic/sparkle/fire/wings/crack/glitch/roar/horn for the pack wheel and the item cut-scenes, wheel_tick, reveal_1..5 by tier, jackpot; CC0 cinematic recordings at their own pitch. Chess (tools/sfx/build-chess.py): chess_move, chess_take, chess_army for the Grand Master's Piece; CC0 recordings of real chess pieces at their own pitch. Duel (tools/sfx/build-duel.py): duel_start, duel_end, duel_check, duel_castle, duel_tick for the chess duel; CC0 recordings of a chess clock, chess pieces and a desk bell at their own pitch. Swords (tools/sfx/build-swords.py): sword_draw when a charge starts, sword_charge under it (about 1.7 s, stop or fade it on release), sword_ring when the charge is full, sword_slash on release, sword_heavy for the Buster Slab and the top swords; saber_on and saber_swing for the plasma saber; CC0 recordings of real blades, swings and high voltage at their own pitch. Hollow music (tools/sfx/build-hollow.py): hollow_blue, hollow_red, hollow_purple; written for the game, played with VSCO 2 CE (CC0) samples. Harp (round 64): harp_hi sounds C5, harp_top G5, harp_low C3 with its octave below, for Unobtainable Hope; play them with jitter 0, rate = 2^(steps/12).",
+  "notes": "Mono 44.1 kHz ~96 kbps MP3s cut from CC0 / CC-BY sound libraries (see LICENSES.md); no synthesized audio. Each file starts at its transient. Variants inside one event are level-matched: pick one at random and apply the event gain. chime_note is a glockenspiel sounding G5 (MIDI 79): playbackRate = 2^((midi-79)/12). mix_loop is a seamless 3.000 s loop (gapless MP3, LAME header): source.loop=true, loopStart=0, loopEnd=3.0. break_lava is the lava version of break_liquid. footstep is optional. Fighting: swing_light/heavy, hit_light/heavy, ko, dash, dodge, airjump, slam, equip/unequip; backpack: inv_open/inv_close; wrench. Dirtillion (tools/sfx/build-dirtillion.py): pack_shake per shake, pack_tick is a claves hit sounding D7 (MIDI 98): playbackRate = 2^(steps/12) per rarity step; pack_open on burst; reveal_1..5 by tier (the opener's revealSound picks one by rarity; round 6 rebuilt them, see Epic); unlock = new pack tier; coins/jackpot = dirt income; explode, zap, laser (repeat while held), drill (repeat while drilling), meteor, worm, vortex = tools; pet_summon, pet_pop, tp, scrap. Wheel (tools/sfx/build-wheel.py): cymbal/gong/timpani/bass_drum/thunder/wind for the landings and cut-scenes, at their recorded pitch. Epic (tools/sfx/build-epic.py): braam/boom/hit/riser/swoosh/choir/choir_hit/shimmer/sub_drop/drums/taiko/magic/sparkle/fire/wings/crack/glitch/roar/horn for the pack wheel and the item cut-scenes, wheel_tick, reveal_1..5 by tier, jackpot; CC0 cinematic recordings at their own pitch. Chess (tools/sfx/build-chess.py): chess_move, chess_take, chess_army for the Grand Master's Piece; CC0 recordings of real chess pieces at their own pitch. Duel (tools/sfx/build-duel.py): duel_start, duel_end, duel_check, duel_castle, duel_tick for the chess duel; CC0 recordings of a chess clock, chess pieces and a desk bell at their own pitch. Swords (tools/sfx/build-swords.py): sword_draw when a charge starts, sword_charge under it (about 1.7 s, stop or fade it on release), sword_ring when the charge is full, sword_slash on release, sword_heavy for the Buster Slab and the top swords; saber_on and saber_swing for the plasma saber; CC0 recordings of real blades, swings and high voltage at their own pitch. Hollow music (tools/sfx/build-hollow.py): hollow_blue, hollow_red, hollow_purple; written for the game, played with VSCO 2 CE (CC0) samples. Harp (round 64): harp_hi sounds C5, harp_top G5, harp_low C3 with its octave below, for Unobtainable Hope; play them with jitter 0, rate = 2^(steps/12). Adapt (tools/sfx/build-adapt.py): adapt_1..3, adapt_full, adapt_max, adapt_cut, adapt_end, adapt_tick for the Wheel of Adaptation; CC0 recordings at their own pitch.",
   "events": {
     "pick": {
       "files": [
@@ -855,6 +855,56 @@
         "harp_low.mp3"
       ],
       "gain": 0.6
+    },
+    "adapt_1": {
+      "files": [
+        "adapt_1.mp3"
+      ],
+      "gain": 0.55
+    },
+    "adapt_2": {
+      "files": [
+        "adapt_2.mp3"
+      ],
+      "gain": 0.66
+    },
+    "adapt_3": {
+      "files": [
+        "adapt_3.mp3"
+      ],
+      "gain": 0.72
+    },
+    "adapt_full": {
+      "files": [
+        "adapt_full.mp3"
+      ],
+      "gain": 0.71
+    },
+    "adapt_end": {
+      "files": [
+        "adapt_end.mp3"
+      ],
+      "gain": 0.35
+    },
+    "adapt_tick": {
+      "files": [
+        "adapt_tick_1.mp3",
+        "adapt_tick_2.mp3",
+        "adapt_tick_3.mp3"
+      ],
+      "gain": 0.53
+    },
+    "adapt_max": {
+      "files": [
+        "adapt_max.mp3"
+      ],
+      "gain": 0.71
+    },
+    "adapt_cut": {
+      "files": [
+        "adapt_cut.mp3"
+      ],
+      "gain": 0.34
     }
   }
 }

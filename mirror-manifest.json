@@ -1,13 +1,13 @@
 {
   "source": "https://dirtillion.com/",
-  "fetchedAt": "2027-01-01T18:42:59.587Z",
+  "fetchedAt": "2027-01-01T20:27:51.283Z",
   "files": [
     {
       "url": "/",
       "file": "index.html",
       "status": 200,
       "bytes": 25960,
-      "sha256": "1e8014257aa0c34a021600de0e6228302dd740ee3024468ed38fbd3e3c8194ed",
+      "sha256": "1d7c296c9f4a921b527150d19b0f7f56117792f105f6307c3bb1699b41df0d17",
       "contentType": "text/html; charset=utf-8"
     },
     {
@@ -35,27 +35,27 @@
       "contentType": "text/plain; charset=utf-8"
     },
     {
-      "url": "/style.css?v=ffa3f28f45",
+      "url": "/style.css?v=4e0f795f52",
       "file": "style.css",
       "status": 200,
-      "bytes": 166565,
-      "sha256": "ffa3f28f4530e8933a74832d03c093bdc61a68ba2c81450a0f34bd6da709e16d",
+      "bytes": 168882,
+      "sha256": "4e0f795f52b73c6686c1e37483a21c0755228bcc28be19761867563ed4a9151b",
       "contentType": "text/css; charset=utf-8"
     },
     {
-      "url": "/main.js?v=005ce2b256",
+      "url": "/main.js?v=285b4d7736",
       "file": "main.js",
       "status": 200,
-      "bytes": 2378819,
-      "sha256": "005ce2b256cdfb6c0b44b63d0a7bf1e62c2f39d0c6c0096a4ab9157c5e487e21",
+      "bytes": 2517930,
+      "sha256": "285b4d773687ca79874df0f5e60b74bbf8c66aaea4bf67bea0f2484ef7ae5a2f",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
       "url": "/spritework.js",
       "file": "spritework.js",
       "status": 200,
-      "bytes": 555984,
-      "sha256": "0c812f17ab10f677c49a0405e4e6ca76b12e64a461a0c11f9707002cd11f0c28",
+      "bytes": 612634,
+      "sha256": "8a0008045ef228cb7184a03aa2c8beeb75879a524aff5a44af0a7fd0adfbd33a",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
@@ -118,16 +118,16 @@
       "url": "/assets/sfx/manifest.json",
       "file": "assets/sfx/manifest.json",
       "status": 200,
-      "bytes": 16723,
-      "sha256": "8b4f0f8665a21b529e0134459c8d9947503799db42ffd25fb798e5994c8061cd",
+      "bytes": 17699,
+      "sha256": "3325c9e593b2c7ffc9a0e230dbb43e47630b0efa7b249c10cc5e31014c6b0e32",
       "contentType": "application/json"
     },
     {
       "url": "/assets/sfx/LICENSES.md",
       "file": "assets/sfx/LICENSES.md",
       "status": 200,
-      "bytes": 102986,
-      "sha256": "c7743f8a94c87c576c5a574da64ee3371b4ede034e829cdb037b6b845c58d5db",
+      "bytes": 111681,
+      "sha256": "8bded41c7995c2f6258bad523beb1715e9f6e270b0e0320a3d8b9a165330c808",
       "contentType": "text/plain; charset=utf-8"
     },
     {
@@ -3865,6 +3865,86 @@
       "bytes": 6186,
       "sha256": "e27fcdcc882d7175cc4c07542779911043dc56262fe43b42f39bdaca09b762d5",
       "contentType": "image/svg+xml"
+    },
+    {
+      "url": "/assets/sfx/adapt_1.mp3",
+      "file": "assets/sfx/adapt_1.mp3",
+      "status": 200,
+      "bytes": 31816,
+      "sha256": "87d7b6687c24eeb545af8a73988a527a79f24a50200af61bbc07f4e74e526003",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_2.mp3",
+      "file": "assets/sfx/adapt_2.mp3",
+      "status": 200,
+      "bytes": 37302,
+      "sha256": "56544018ed266e5977b3e29249bfc8e217ee539d0fe3abb8271134566fb297f3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_3.mp3",
+      "file": "assets/sfx/adapt_3.mp3",
+      "status": 200,
+      "bytes": 41690,
+      "sha256": "35f3aceac24e97cb152d63411580ec92a34fdc9c8cb9b16653df9910f499568b",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_cut.mp3",
+      "file": "assets/sfx/adapt_cut.mp3",
+      "status": 200,
+      "bytes": 16456,
+      "sha256": "a70f665afad61192e00915b57c0f00348fe30808041fa4947c3bda6c16d56b48",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_end.mp3",
+      "file": "assets/sfx/adapt_end.mp3",
+      "status": 200,
+      "bytes": 28890,
+      "sha256": "23675ae2c48760ea5bdc38e4bd168e3292905c5951e4872dd8a0fce4a43cf5d0",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_full.mp3",
+      "file": "assets/sfx/adapt_full.mp3",
+      "status": 200,
+      "bytes": 62536,
+      "sha256": "34cd1fb2988faf066ffb9b1a83c8c518846706e8655943cc15d10ed05a8b29c4",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_max.mp3",
+      "file": "assets/sfx/adapt_max.mp3",
+      "status": 200,
+      "bytes": 62536,
+      "sha256": "f2ca41e52818be60a8d822d240771fa687abf371637fadaec104046e95e8fb63",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_tick_1.mp3",
+      "file": "assets/sfx/adapt_tick_1.mp3",
+      "status": 200,
+      "bytes": 14262,
+      "sha256": "1e445d98f18dbfb98bfa9fe1266aeef6119ad4a68d077c5707e86d150ec28e04",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_tick_2.mp3",
+      "file": "assets/sfx/adapt_tick_2.mp3",
+      "status": 200,
+      "bytes": 14262,
+      "sha256": "e29495213c380b756d7af83f67dd90ae1f46527b2645ee31e185887906ae0d6a",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "url": "/assets/sfx/adapt_tick_3.mp3",
+      "file": "assets/sfx/adapt_tick_3.mp3",
+      "status": 200,
+      "bytes": 14262,
+      "sha256": "654e9d8ac8caddf156031d870a38e994d874834679bc8e6409a4be7ba3aad51e",
+      "contentType": "audio/mpeg"
     }
   ],
   "skipped": [
@@ -3958,10 +4038,10 @@
     }
   ],
   "summary": {
-    "downloaded": 483,
-    "totalBytes": 10413190,
+    "downloaded": 493,
+    "totalBytes": 10944951,
     "core": 16,
-    "sounds": 210,
+    "sounds": 220,
     "flags": 257,
     "flagsUnavailable": 21
   }
