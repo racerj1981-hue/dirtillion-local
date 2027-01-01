@@ -1,6 +1,6 @@
 {
   "source": "https://dirtillion.com/",
-  "fetchedAt": "2026-12-31T12:47:13.605Z",
+  "fetchedAt": "2027-01-01T18:42:59.587Z",
   "files": [
     {
       "url": "/",
@@ -14,8 +14,8 @@
       "url": "/about",
       "file": "about/index.html",
       "status": 200,
-      "bytes": 6332,
-      "sha256": "be0e083cbbe603d36f0e3a8eda9516d8950c1147e2297012aaf1e5b739535d25",
+      "bytes": 6443,
+      "sha256": "0f205ac0d5161990380a4df685d9b998e75c97d0e193f8a38361879166bee439",
       "contentType": "text/html; charset=utf-8"
     },
     {
@@ -3959,7 +3959,7 @@
   ],
   "summary": {
     "downloaded": 483,
-    "totalBytes": 10413079,
+    "totalBytes": 10413190,
     "core": 16,
     "sounds": 210,
     "flags": 257,
