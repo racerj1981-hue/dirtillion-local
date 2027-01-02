@@ -59,6 +59,8 @@ button { font: inherit; }
 .slot:hover { filter: brightness(1.2); }
 .slot .cnt { position: absolute; right: 5px; bottom: 2px; font-size: 15px; color: var(--txt); text-shadow: 1px 1px 0 var(--ink), -1px 1px 0 var(--ink), 1px -1px 0 var(--ink), -1px -1px 0 var(--ink); }
 .slot.on::after { content: ''; position: absolute; left: 5px; top: 5px; width: 8px; height: 8px; background: var(--gold); box-shadow: 0 0 0 2px var(--ink); }
+/* round 110: the Items guide: what you have shines */
+.slot.own:not(.sel) { animation: none; background-color: color-mix(in srgb, var(--rc) 22%, #0a0a0a); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--rc), inset 0 0 12px 4px color-mix(in srgb, var(--rc) 55%, transparent), 0 0 7px 2px var(--rc), 0 0 16px 4px color-mix(in srgb, var(--rc) 60%, transparent); }
 .slot.glow { animation: slotglow 1.6s ease-in-out infinite; }
 .slot.empty { cursor: default; --rc: #232a55; }
 .slot.empty:hover { filter: none; }
@@ -337,7 +339,31 @@ body.touch #chat.typing #chat-log { height: auto; max-height: calc(34vh * var(--
 #chat-ch .tab { position: relative; padding: 2px 10px 5px; font-size: calc(16px * var(--cs)); }
 @media (max-width: 480px) { #chat-ch { gap: 3px; } #chat-ch .tab { padding-left: 6px; padding-right: 6px; } }
 #chat-ch .tab.new::after { content: ''; position: absolute; right: 2px; top: 2px; width: 6px; height: 6px; background: var(--gold); }
-#chat.ch1 #chat-log .line:is(.c0, .c2), #chat.ch2 #chat-log .line:is(.c0, .c1), #chat.ch3 #chat-log .line:is(.c0, .c1, .c2), #chat:not(.ch3) #chat-log .line.c3 { display: none; }
+/* round 110: a row of its own for private and group chats, moved sideways when they are many */
+#cv-new { min-width: 30px; }
+#chat-cv { display: flex; gap: 4px; margin-bottom: 4px; overflow-x: auto; scrollbar-width: none; }
+#chat-cv[hidden] { display: none; }
+#chat-cv .tab { position: relative; flex: none; display: flex; align-items: center; gap: 7px; max-width: 180px; padding: 2px 6px 5px 10px; font-size: calc(16px * var(--cs)); }
+#chat-cv .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-cv .x { padding: 2px 4px; font-style: normal; font-size: .8em; opacity: .6; }
+#chat-cv .x:hover { opacity: 1; }
+#chat-cv .tab.new::after { content: ''; position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; background: var(--gold); }
+#chat.cv #chat-log .line:not(.cvon) { display: none; }
+#chat-log .line.gch { background: rgba(58,24,84,.72); }
+#chat-log .line.gch .chk { color: #e0b0ff; }
+#newchat { position: fixed; z-index: 12; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(320px, calc(100vw - 24px)); padding: 14px 14px 12px; display: none; text-align: center; }
+#newchat.show { display: block; animation: popc .16s ease-out; }
+#nc-t { font-size: 22px; margin-bottom: 10px; }
+#nc-l { display: flex; flex-direction: column; gap: 5px; max-height: min(320px, 50vh); overflow-y: auto; margin-bottom: 12px; }
+#nc-l .tab { flex: none; display: flex; align-items: center; gap: 7px; padding: 4px 10px 7px; font-size: 18px; text-align: left; }
+#nc-l .tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#nc-l .tab.off { opacity: .55; }
+#nc-l .tab i::after { content: ''; }
+#nc-l .tab.on i::after { content: '✓'; }
+#nc-l img { width: 18px; height: 13px; image-rendering: pixelated; }
+#nc-b { display: flex; justify-content: center; gap: 14px; }
+#nc-b .btn { width: 64px; height: 44px; padding: 0 0 3px; font-size: 22px; }
+#chat.ch1 #chat-log .line:is(.c0, .c2, .gch), #chat.ch2 #chat-log .line:is(.c0, .c1, .gch), #chat.ch3 #chat-log .line:is(.c0, .c1, .c2, .gch), #chat:not(.ch3) #chat-log .line.c3 { display: none; }
 #chat-log .line.c1 { background: rgba(12,44,30,.72); }
 #chat-log .line.c2 { background: rgba(20,34,74,.76); }
 #chat-log .chk { margin-right: 5px; font-size: .8em; letter-spacing: 1px; text-transform: uppercase; color: #8fe3a8; }
@@ -746,6 +772,17 @@ body.touch #petbar { bottom: calc(102px + var(--sab)); }
 #pc-btns { display: flex; gap: 6px; }
 /* Play chess (round 28b): under the four, the Grand Master's violet, a pawn before the words */
 #pc-chess { width: 100%; margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* round 110: the chess menu */
+#chessm { position: fixed; z-index: 12; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 24px)); padding: 14px 14px 12px; display: none; text-align: center; }
+#chessm.show { display: block; animation: popc .16s ease-out; }
+#cm-t { font-size: 22px; margin-bottom: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chessm .seg { display: flex; gap: 6px; margin-bottom: 8px; }
+#chessm .seg .tab { flex: 1; font-size: 19px; }
+#cm-note { min-height: 40px; margin: 4px 0 10px; font-size: 17px; line-height: 20px; color: var(--txt2); }
+#cm-b { display: flex; justify-content: center; gap: 14px; }
+#cm-b .btn { width: 64px; height: 44px; padding: 0 0 3px; font-size: 22px; }
+.cm-k { margin-right: 4px; color: #b79cff; }
+.cm-k.dirt { color: var(--gold); }
 .btn.violet { --face: #8d6bf0; --face2: #7656de; --lip: #3e2a8a; --hl: #cdbcff; --fg: #fff; }
 #ask { position: fixed; top: calc(200px + var(--sat)); left: 50%; transform: translateX(-50%); padding: 10px 12px; display: none; align-items: center; gap: 14px; z-index: 12; font-size: 20px; width: max-content; max-width: calc(100vw - 24px); }
 #ask.show { display: flex; animation: popc .16s ease-out; }
@@ -1362,6 +1399,10 @@ body.duel-on #chat { opacity: 0; transition: opacity .2s; }
 .du-resign:hover { color: #fff; box-shadow: inset 0 0 0 2px #8a8a8a; }
 .du-wrap { position: relative; margin: 2px; box-shadow: 0 0 0 2px #000, 0 0 0 4px #5e5e5e; }
 .du-board { display: block; image-rendering: pixelated; touch-action: none; cursor: pointer; }
+.du-mode { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; line-height: 1; color: #a6a6a6; }
+.du-mode b { padding: 4px 9px 5px; font-weight: normal; letter-spacing: 1px; color: #fff; background: #5a3fc0; }
+.du-mode.dirt b { color: #1a1200; background: var(--gold); }
+.du-vs .du-mode { grid-column: 1 / -1; margin-top: 18px; font-size: 26px; }
 .du-note { max-width: calc(var(--du-s) * 8); font-size: 13px; letter-spacing: 1px; color: #6c6c6c; }
 .du-promo { position: absolute; top: 0; z-index: 2; display: none; flex-direction: column; background: #000; box-shadow: 0 0 0 2px #fff; }
 .du-promo.show { display: flex; }
@@ -1728,7 +1769,7 @@ body.nohud #evbar { display: none !important; }
 .d-drop.d-lim { display: block; margin: 8px 0 0; color: var(--rc); font-size: 13px; line-height: 1.3; text-align: center; }
 /* round 49: the make-up gift: why it came, and the keepsake (a whole row, glowing) */
 #rw-msg { margin: 0 0 12px; font-size: 15px; line-height: 1.35; color: var(--txt2); text-align: center; }
-.rw-card.rw-keep { grid-column: 2 / -1; }
+.rw-card.rw-keep.one { grid-column: 2 / -1; }
 .rw-card.rw-keep .slot { width: 80px; height: 80px; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px var(--rc), inset 0 4px 0 4px rgba(0,0,0,.35), 0 0 18px var(--rc), 0 0 30px var(--rc2); }
 .rw-card.rw-keep .slot canvas { width: 72px; height: 72px; image-rendering: pixelated; }
 #rw-foot .btn { font-size: 22px; padding: 8px 26px 11px; }
@@ -1977,3 +2018,33 @@ img.glow { animation: gglow 1.8s steps(1) infinite; }
 @keyframes gglow { 0% { filter: brightness(1.2); } 8% { filter: brightness(1.6); } 16% { filter: brightness(1.25); } 24%, 100% { filter: none; } }
 .calm img.glow, #chat-log .line.old img.glow { animation: none; }
 @media (prefers-reduced-motion: reduce) { img.glow { animation: none; } }
+
+/* ---- round 110: Gear / Cosmetics on the character page */
+#lk { grid-area: tg; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #lk .btn { padding: 4px 6px 7px; } #lk .btn.on { box-shadow: inset 0 0 0 2px #fff; }
+#doll { flex: 0 0 336px; grid-template-rows: 34px repeat(4, minmax(0, 1fr)); grid-template-areas: "tg tg tg" "e-head st e-tool" "e-face st e-body" "e-neck st e-hands" "e-back st e-feet"; }
+.slot.under canvas { opacity: .28; filter: grayscale(1); } .slot.under { border-style: dashed !important; }
+@media (max-width: 760px) {
+  #doll { flex: none; height: 156px; grid-template-columns: minmax(0, 1fr) repeat(4, 46px); grid-template-rows: 32px 1fr 1fr; grid-template-areas: "tg tg tg tg tg" "st e-head e-face e-neck e-back" "st e-tool e-body e-hands e-feet"; }
+  #tabs .tab[data-tab=look] { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #doll { flex: none; height: 156px; grid-template-columns: minmax(0, 1fr) repeat(4, 46px); grid-template-rows: 32px 1fr 1fr; grid-template-areas: "tg tg tg tg tg" "st e-head e-face e-neck e-back" "st e-tool e-body e-hands e-feet"; }
+}
+
+/* ---- round 110: the daily challenge, and the rewards that wait */
+#under-left { position: fixed; left: 10px; top: calc(80px + var(--sat)); z-index: 3; display: flex; align-items: flex-start; gap: 8px; }
+#daybar { display: grid; grid-template-columns: auto auto; gap: 2px 14px; align-items: baseline; padding: 8px 12px 10px; text-align: left; line-height: 1; } #daybar[hidden], #btn-gift[hidden], #lb-day[hidden] { display: none; }
+#daybar span { font-size: 15px; letter-spacing: 1px; color: var(--gold); } #daybar b { font-weight: normal; font-size: 20px; text-align: right; } #daybar small { grid-column: 1 / -1; font-size: 16px; color: var(--txt2); }
+#btn-gift { position: relative; } #gift-n { position: absolute; right: -4px; bottom: -4px; min-width: 20px; padding: 1px 4px 3px; font-size: 15px; font-weight: normal; line-height: 1; text-align: center; background: var(--gold); color: #1a1200; }
+body.nohud #under-left, body.map #under-left, body:has(#opener.show) #under-left { display: none; }
+#rw-grid.shut { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 18px; } .rw-box { text-align: center; } .rw-box canvas { width: 104px; height: 104px; object-fit: contain; image-rendering: pixelated; display: block; margin: 0 auto 6px; } .rw-box b, .rw-cos b { font-weight: normal; font-size: 17px; }
+#rw-grid.shut::after { content: ''; order: 1; flex: 0 0 100%; height: 0; } .rw-cos { order: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--gold); } .rw-cos canvas { width: 96px; height: 96px; image-rendering: pixelated; }
+#rw-msg b { font-weight: normal; color: var(--gold); } #rw-grid.shut ~ #rw-foot { margin-top: 16px; }
+#lb-day { margin-bottom: 8px; } #ld-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; margin: 2px 2px 8px; } #ld-top b { font-weight: normal; } #ld-top span { color: var(--txt2); } #ld-top.live b { color: var(--green); } #ld-top.live span { color: var(--gold); }
+#ld-pr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; } .ld-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 8px; border: 0; background: #0a0a0a; box-shadow: inset 0 0 0 1px #262626; color: var(--txt); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; } .ld-c canvas { width: 48px; height: 48px; } .ld-c b { font-weight: normal; }
+.ld-c i { position: absolute; left: 7px; top: 6px; font-style: normal; font-size: 18px; color: var(--gold); } .ld-c.p2 i { color: #d7e0f5; } .ld-c.p3 i { color: #e09a5a; }
+#ld-pr p { grid-column: 1 / -1; margin: 2px 0 0; font-size: 16px; line-height: 1.25; color: var(--txt2); text-align: center; } #ld-pr p b { font-weight: normal; color: var(--gold); }
+#ld-kind { display: flex; gap: 6px; align-items: center; } #ld-kind small { margin-left: auto; font-size: 16px; color: var(--txt3); }
+@media (max-width: 699px) and (orientation: portrait) { #under-left { left: calc(6px + var(--sal)); top: calc(172px + var(--sat)); } body.evon #under-left { top: calc(252px + var(--sat)); } #lb-tabs { flex-wrap: wrap; } #daybar { padding: 6px 9px 8px; } #daybar span { font-size: 13px; } #daybar b { font-size: 17px; } #daybar small { font-size: 14px; } .ld-c { font-size: 14px; } }
+@media (max-height: 500px) and (orientation: landscape) { #under-left { left: calc(6px + var(--sal)); top: calc(52px + var(--sat)); } #daybar { padding: 5px 8px 7px; } #daybar span { font-size: 12px; } #daybar b { font-size: 16px; } #daybar small { font-size: 13px; } .rw-box canvas { width: 64px; height: 64px; } }
+@media (max-width: 699px) and (orientation: portrait) { #rw-grid.shut { gap: 10px 8px; flex-wrap: nowrap; } #rw-grid.shut:has(.rw-cos) { flex-wrap: wrap; } #rw-grid.shut:not(:has(.rw-cos))::after { display: none; } .rw-box canvas { width: 84px; height: 84px; } .rw-box { flex: 0 0 31%; } }

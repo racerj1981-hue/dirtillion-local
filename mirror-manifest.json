@@ -1,13 +1,13 @@
 {
   "source": "https://dirtillion.com/",
-  "fetchedAt": "2027-01-01T20:27:51.283Z",
+  "fetchedAt": "2027-01-02T11:29:51.931Z",
   "files": [
     {
       "url": "/",
       "file": "index.html",
       "status": 200,
-      "bytes": 25960,
-      "sha256": "1d7c296c9f4a921b527150d19b0f7f56117792f105f6307c3bb1699b41df0d17",
+      "bytes": 27769,
+      "sha256": "ae7c918a7789bdf6a5174fddf147bf51d0ff52565cd71310f6a97eefc70184d1",
       "contentType": "text/html; charset=utf-8"
     },
     {
@@ -35,27 +35,27 @@
       "contentType": "text/plain; charset=utf-8"
     },
     {
-      "url": "/style.css?v=4e0f795f52",
+      "url": "/style.css?v=5015d9c7d7",
       "file": "style.css",
       "status": 200,
-      "bytes": 168882,
-      "sha256": "4e0f795f52b73c6686c1e37483a21c0755228bcc28be19761867563ed4a9151b",
+      "bytes": 177441,
+      "sha256": "5015d9c7d7e82ae04f8cac4870b5184857b95d53b676bf7f5103bb6143318bff",
       "contentType": "text/css; charset=utf-8"
     },
     {
-      "url": "/main.js?v=285b4d7736",
+      "url": "/main.js?v=f4d2a953f9",
       "file": "main.js",
       "status": 200,
-      "bytes": 2517930,
-      "sha256": "285b4d773687ca79874df0f5e60b74bbf8c66aaea4bf67bea0f2484ef7ae5a2f",
+      "bytes": 2543959,
+      "sha256": "f4d2a953f9dbc78096df9405f23314ed10fdfca7f7edcd90475e698bad005938",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
       "url": "/spritework.js",
       "file": "spritework.js",
       "status": 200,
-      "bytes": 612634,
-      "sha256": "8a0008045ef228cb7184a03aa2c8beeb75879a524aff5a44af0a7fd0adfbd33a",
+      "bytes": 624790,
+      "sha256": "33a305bb3c1a6bfe00c7ed3635427f452f9e0122d40be7e8f7f928bc8e41ce1b",
       "contentType": "text/javascript; charset=utf-8"
     },
     {
@@ -4039,7 +4039,7 @@
   ],
   "summary": {
     "downloaded": 493,
-    "totalBytes": 10944951,
+    "totalBytes": 10993504,
     "core": 16,
     "sounds": 220,
     "flags": 257,
