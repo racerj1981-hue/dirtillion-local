@@ -2048,3 +2048,10 @@ body.nohud #under-left, body.map #under-left, body:has(#opener.show) #under-left
 @media (max-width: 699px) and (orientation: portrait) { #under-left { left: calc(6px + var(--sal)); top: calc(172px + var(--sat)); } body.evon #under-left { top: calc(252px + var(--sat)); } #lb-tabs { flex-wrap: wrap; } #daybar { padding: 6px 9px 8px; } #daybar span { font-size: 13px; } #daybar b { font-size: 17px; } #daybar small { font-size: 14px; } .ld-c { font-size: 14px; } }
 @media (max-height: 500px) and (orientation: landscape) { #under-left { left: calc(6px + var(--sal)); top: calc(52px + var(--sat)); } #daybar { padding: 5px 8px 7px; } #daybar span { font-size: 12px; } #daybar b { font-size: 16px; } #daybar small { font-size: 13px; } .rw-box canvas { width: 64px; height: 64px; } }
 @media (max-width: 699px) and (orientation: portrait) { #rw-grid.shut { gap: 10px 8px; flex-wrap: nowrap; } #rw-grid.shut:has(.rw-cos) { flex-wrap: wrap; } #rw-grid.shut:not(:has(.rw-cos))::after { display: none; } .rw-box canvas { width: 84px; height: 84px; } .rw-box { flex: 0 0 31%; } }
+/* a phone held sideways: Ready was under the edge of the trade window (players, 2 Jan 2027): everything lower, and Cancel / Ready always in sight */
+@media (max-height: 500px) and (orientation: landscape) {
+  #trade:not(.talk) .box { max-height: 96vh; padding: 10px 14px 0; display: flex; flex-direction: column; overflow: hidden; }
+  #trade:not(.talk) #tr-cols { flex: 1 1 auto; min-height: 96px; overflow: auto; } #trade:not(.talk) .tr-side, #trade:not(.talk) .tr-items { min-height: 0; }
+  #trade:not(.talk) #tr-log { height: 46px; } #trade:not(.talk) #tr-chat { margin-top: 6px; flex: none; } #trade:not(.talk) #tr-inv { max-height: 58px; margin-top: 6px; flex: none; }
+  #trade:not(.talk) .row { flex: none; margin: 6px 0 10px; }
+}
